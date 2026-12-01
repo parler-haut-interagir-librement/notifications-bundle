@@ -1,4 +1,4 @@
-<!-- phil-dev source-sha256=71f25fa07df6bc035dc567b1a835222674c8ec518ba0733d1332256c08e0a4af -->
+<!-- phil-dev source-sha256=19fde17b6537d7a6f96e06b92eb7df57d6f7c1e88a93bb45104f4d28d862f609 -->
 # Résumé et conservation
 
 ## Les résumés
@@ -14,10 +14,14 @@ ceux qui ont choisi cette fréquence son résumé, par un message `SendDigest` c
 `MailerDigestSender` le rédige avec `@PhilNotifications/email/digest.html.twig`, le rend avec le moteur de rendu du corps
 de Twig et l'envoie sur-le-champ par les transports de Symfony Mailer — jamais par `MailerInterface`, qui mettrait sur
 le bus un `SendEmailMessage` contenant l'adresse et chaque ligne du résumé quand il est acheminé ; un refus du
-transport remonte, pour que le *worker* retente le message `SendDigest`. Le contexte du gabarit est `frequency` et
+transport remonte, pour que le *worker* retente le message `SendDigest`. Un transport qui a dépassé la limite de
+son propre limiteur de débit, le `rate_limiter` d'un transport de Mailer, fait lever à `DigestHandler` une
+`RecoverableMessageHandlingException` dont le délai est celui du limiteur : Messenger retente le message `SendDigest` ou
+`SendDigests` dès que le limiteur le permet, et un résumé déjà envoyé ne l'est pas deux fois. Le contexte du gabarit est `frequency` et
 `notifications`, chacune avec ses `id`, `type`, `title`, `body`, `url` et `count` ; son objet est la traduction de
-`digest.subject.daily` ou de `digest.subject.weekly`. La partie texte est `@PhilNotifications/email/digest.txt.twig`, qui
-écrit l'adresse de chaque notification après son titre. Une application qui envoie autrement implémente `DigestSender`.
+`digest.subject.daily` ou de `digest.subject.weekly`, dans le catalogue `phil_notifications+intl-icu`, où `{count}` est le
+nombre de notifications. La partie texte est `@PhilNotifications/email/digest.txt.twig`, qui écrit l'adresse de chaque
+notification après son titre. Une application qui envoie autrement implémente `DigestSender`.
 
 ## Les liens d'un résumé
 
@@ -86,6 +90,33 @@ semaine le `digest.weekday` à cette heure, et `PurgeNotifications` chaque jour 
 ```sh
 bin/console messenger:consume scheduler_phil_notifications
 ```
+
+### L'état de la planification
+
+Le bundle ajoute en tête `stateful: true` et `process_only_last_missed_run: true` à
+`scheduler.schedules.phil_notifications`. La planification garde sa dernière exécution dans le pool `cache.scheduler`,
+bâti sur `cache.app`, pour qu'un *worker* qui redémarre reprenne où le précédent s'est arrêté, et, quand le service
+`lock.factory` existe, elle tourne sous le verrou `scheduler_phil_notifications`, dans un seul *worker* à la fois. Après
+un arrêt, chaque message manqué entre-temps part une fois : chaque exécution lit les notifications telles qu'elles sont
+quand elle tourne, et rejouer chaque exécution manquée ne referait que le même travail.
+
+Les options de l'application passent par-dessus celles-ci, par exemple :
+
+```yaml
+# config/packages/scheduler.yaml
+scheduler:
+    schedules:
+        phil_notifications:
+            cache_pool: cache.shared        # a pool every host reads
+            lock_factory: app.lock_factory  # a lock store every host shares
+```
+
+`stateful: false`, sans `lock_factory`, retire l'état et le verrou. `cache.app` garde ses éléments sur le système de
+fichiers par défaut, et `lock.factory` prend le magasin que l'application donne au composant Lock, comme `LOCK_DSN` dans
+la recette de Symfony : quand les *workers* de la planification tournent sur plusieurs hôtes, donnez-leur un pool et un
+magasin de verrous partagés, comme Redis ou une base de données, sinon chaque hôte garde son propre état et son propre
+verrou. Un verrou empêche seulement deux *workers* d'envoyer la même exécution : un message que Messenger livre de
+nouveau après un échec atteint quand même le *handler* une deuxième fois.
 
 ## La conservation
 

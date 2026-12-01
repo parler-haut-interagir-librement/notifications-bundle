@@ -4,6 +4,41 @@ All notable changes to `phil/notifications-bundle` will be documented in this fi
 
 Updates should follow the [Keep a CHANGELOG](https://keepachangelog.com/) principles.
 
+## 0.5.0-alpha - 2026-12-01
+
+### Added
+
+- A Mailer transport past the limit of its own `rate_limiter`, the ceiling of the provider account shared by every
+  package that sends through it, is handled: `MailerChannelSender` reports it as `Refused`, so that the `first_success`
+  mode moves on to the next channel, and `DigestHandler` throws a `RecoverableMessageHandlingException` whose delay is
+  the limiter's, for Messenger to send the digest again once the limiter allows it. See
+  [Delivery](doc/delivery.md#what-moves-on-to-the-next-channel).
+
+### Changed
+
+- The development requirements accept `phil/standard-webhooks-bundle` 0.4, the minor version of its main branch and no
+  earlier one, so that the package installs on its own beside that bundle.
+- The schedule `phil_notifications` is stateful by default: the bundle prepends `stateful: true` and
+  `process_only_last_missed_run: true` to `scheduler.schedules.phil_notifications` of Symfony 8.2, so that a worker that
+  restarts resumes where the last one stopped, sends a missed run once, and runs under the lock
+  `scheduler_phil_notifications` of `lock.factory` when that service exists. The application's own
+  `scheduler.schedules.phil_notifications` passes over these options; the doc says how to share the pool and the lock
+  between hosts.
+- Suggests `ext-intl`, with which the translator formats the ICU messages of the labels that follow a count.
+
+### Fixed
+
+- The labels that follow a count (`centre.unread`, `digest.subject.daily`, `digest.subject.weekly`) are ICU messages of
+  the catalogue `phil_notifications+intl-icu`, given `{count}`: a count of 0 no longer makes the translator throw an
+  `InvalidArgumentException`, which answered 500, and French puts 0 and a fraction in the singular, as its plural rules
+  ask. A number is printed in the format of the locale (`1,000,000`, `1 000 000`). An application that overrides one of
+  these keys moves it to its own `phil_notifications+intl-icu` catalogue, in ICU MessageFormat.
+
+### Security
+
+- Requires `phil/url` 0.1.2-alpha, which reads a path as a browser opens it, so that `..` and its encodings no longer
+  get past an allowed prefix; earlier versions are no longer accepted.
+
 ## 0.4.1-alpha - 2026-11-25
 
 ### Changed
@@ -14,7 +49,7 @@ Updates should follow the [Keep a CHANGELOG](https://keepachangelog.com/) princi
 ### Fixed
 
 - The compiler pass that removes Messenger handlers runs before the one of
-  `symfony/messenger`, which Symfony 8.2.0-RC1 registers in its own bundle at the default priority: the container no
+  `symfony/messenger`, which Symfony 8.2 registers in its own bundle at the default priority: the container no
   longer fails to build with a handler locator that names a removed service.
 
 ## 0.4.0-alpha - 2026-11-24

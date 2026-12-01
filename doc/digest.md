@@ -12,10 +12,14 @@ frequency their digest — through one `SendDigest` message each when a bus carr
 with `@PhilNotifications/email/digest.html.twig`, renders it with Twig's body renderer and sends it at once through the
 transports of Symfony Mailer — never through `MailerInterface`, which would put a `SendEmailMessage` holding the address
 and every line of the digest on the bus when one is routed; a refusal of the transport goes up, for the worker to try
-the `SendDigest` message again. The template's context is `frequency` and `notifications`, each with its
+the `SendDigest` message again. A transport past the limit of its own rate limiter, the `rate_limiter` of a Mailer
+transport, makes `DigestHandler` throw a `RecoverableMessageHandlingException` whose delay is the limiter's: Messenger
+tries the `SendDigest` or `SendDigests` message again once the limiter allows it, and a digest already sent is not sent
+twice. The template's context is `frequency` and `notifications`, each with its
 `id`, `type`, `title`, `body`, `url` and `count`; its subject is the translation of `digest.subject.daily` or
-`digest.subject.weekly`. The text part is `@PhilNotifications/email/digest.txt.twig`, which writes the address of each
-notification after its title. An application that sends otherwise implements `DigestSender`.
+`digest.subject.weekly`, in the catalogue `phil_notifications+intl-icu`, where `{count}` is the number of notifications.
+The text part is `@PhilNotifications/email/digest.txt.twig`, which writes the address of each notification after its
+title. An application that sends otherwise implements `DigestSender`.
 
 ## The links of a digest
 
@@ -81,6 +85,32 @@ week on `digest.weekday` at that time, and `PurgeNotifications` every day at `re
 ```sh
 bin/console messenger:consume scheduler_phil_notifications
 ```
+
+### The state of the schedule
+
+The bundle prepends `stateful: true` and `process_only_last_missed_run: true` to
+`scheduler.schedules.phil_notifications`. The schedule keeps its last run in the pool `cache.scheduler`, built on
+`cache.app`, so that a worker that restarts resumes where the last one stopped, and, when the service `lock.factory`
+exists, it runs under the lock `scheduler_phil_notifications`, in one worker at a time. After a stop, each message
+missed meanwhile is sent once: each run reads the notifications as they stand when it runs, so replaying every missed
+run would only repeat the same work.
+
+The application's own options pass over these ones, for instance:
+
+```yaml
+# config/packages/scheduler.yaml
+scheduler:
+    schedules:
+        phil_notifications:
+            cache_pool: cache.shared        # a pool every host reads
+            lock_factory: app.lock_factory  # a lock store every host shares
+```
+
+`stateful: false`, without a `lock_factory`, drops both the state and the lock. `cache.app` keeps its items on the file
+system by default, and `lock.factory` takes the store the application gives the Lock component, such as `LOCK_DSN` in
+Symfony's recipe: when the workers of the schedule run on several hosts, give them a pool and a lock store they share,
+such as Redis or a database, or each host keeps a state and a lock of its own. A lock only keeps two workers from
+sending the same run: a message Messenger delivers again after a failure still reaches the handler a second time.
 
 ## The retention
 

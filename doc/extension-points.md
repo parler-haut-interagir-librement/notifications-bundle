@@ -54,7 +54,7 @@ mode; see [Delivery](delivery.md#the-first_success-mode). A service implementing
 | Method | Contract |
 |---|---|
 | `supports(string $channel): bool` | Whether it sends on the channel, such as `sms` or `chat/slack` |
-| `send(string $channel, RenderedNotification $notification, NotificationType $type, ?RecipientInterface $contact): ChannelOutcome` | Sends at once: `Accepted` when the provider took it, `Unreachable` when the contact lacks what the channel needs, `Refused` when the provider refused it or could not be reached — a `TransportExceptionInterface` of Notifier or Mailer, caught. Any other exception goes up |
+| `send(string $channel, RenderedNotification $notification, NotificationType $type, ?RecipientInterface $contact): ChannelOutcome` | Sends at once: `Accepted` when the provider took it, `Unreachable` when the contact lacks what the channel needs, `Refused` when the provider refused it or could not be reached — a `TransportExceptionInterface` of Notifier or Mailer, or the `RateLimitExceededException` of a Mailer transport past its rate limiter, caught. Any other exception goes up |
 
 ### `EmailTrackingConsent`
 
@@ -218,6 +218,10 @@ and text; see [Sending](sending.md#messenger).
 overridden under `templates/bundles/PhilNotificationsBundle/`.
 The `phil_notifications` domain holds the types' templates, which the application writes, and the centre's labels,
 shipped in English and French.
+
+The labels that follow a count — `centre.unread`, `digest.subject.daily`, `digest.subject.weekly` — are in the catalogue
+`phil_notifications+intl-icu`, in ICU MessageFormat: an application overrides them in its own
+`translations/phil_notifications+intl-icu.<locale>.*`, where `{count}` chooses the plural form and `#` prints it.
 
 ## Stability
 
