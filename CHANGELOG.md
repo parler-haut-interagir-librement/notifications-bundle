@@ -1,8 +1,32 @@
 # Changelog
 
+[Français](CHANGELOG.fr.md)
+
 All notable changes to `phil/notifications-bundle` will be documented in this file.
 
 Updates should follow the [Keep a CHANGELOG](https://keepachangelog.com/) principles.
+
+## 0.5.2-alpha - 2026-12-08
+
+### Changed
+
+- Requires `phil/url` 0.1.6-alpha, released beside this version; earlier versions are no longer accepted.
+- The Web Push sender asks for `minishlink/web-push` 11.0.1 or later: it builds its VAPID keys with the `JWKFactory`
+  instance of `web-token/jwt-library` 4.3, whose static methods 11.0.0 called are deprecated since 4.3.0 and go away in
+  5.0.
+
+### Fixed
+
+- `DbalPreferences::save()` no longer fails when two first saves of the same recipient meet, say a double submit of the
+  settings form: the second insert hits the primary key, its transaction is rolled back, and the save is made once more,
+  which finds the row the first one wrote and writes over it, instead of throwing `UniqueConstraintViolationException`.
+  The recipient is checked before the row is read, as it was before the insert.
+
+### Security
+
+- [Mercure](doc/installation.md#mercure) in the installation asks for a Mercure hub 1.1.7 or later, or FrankenPHP 1.14.1
+  or later for its built-in hub: that release fixes thirteen flaws of the hub, five of them high, which no release of
+  the bundle or of its dependencies closes.
 
 ## 0.5.1-alpha - 2026-12-02
 
