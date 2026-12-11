@@ -39,7 +39,7 @@ provider's answer is known before the next channel is considered:
 |---|---|
 | `sms`, `sms/<transport>`, `push`, `push/<transport>` | The transports of Symfony Notifier's texter (`texter.transports`), when a texter transport is configured |
 | `chat`, `chat/<transport>` | The transports of Symfony Notifier's chatter (`chatter.transports`), when a chatter transport is configured |
-| `email`, `email/<transport>` | The transports of Symfony Mailer (`mailer.transports`), the transport picked by the `X-Transport` header: a plain text email, the title as its subject, from `delivery.from` or the address of the mailer's `headers` |
+| `email`, `email/<transport>` | The transports of Symfony Mailer (`mailer.transports`), the transport picked by the `X-Transport` header: a plain text email, the title as its subject, from `delivery.from` or the address of the mailer's `headers`; a `RenderedNotification` with an `unsubscribeUrl` adds `List-Unsubscribe` and `List-Unsubscribe-Post: List-Unsubscribe=One-Click` (RFC 8058) |
 | `web_push` | The `WebPushSender` |
 
 Every channel of this mode goes through transports, never through `MailerInterface`, the texter or the chatter, which
@@ -159,6 +159,11 @@ centre twice, nor show its toast again.
 The store must be shared by every server, or each server would send once. A `cache_pool` local to each server — the
 filesystem, APCu, array or system adapter of `symfony/cache`, as `cache.app` is by default — is refused in the prod
 environment, unless `delivery.single_server` is `true`. The lock store of `lock_factory` must be shared as well.
+
+Enable `delivery.dedupe` as soon as a worker handles the notifications. Messenger delivers a message at least once: a
+worker stopped before it acknowledges `SendNotification` hands it to another, and without the window each recipient
+gets the notification again. The broadcast channels are outside the window: a `SendNotification` delivered again after
+its broadcast posts it again.
 
 ## The rate limit
 

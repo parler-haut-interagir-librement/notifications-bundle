@@ -6,6 +6,36 @@ All notable changes to `phil/notifications-bundle` will be documented in this fi
 
 Updates should follow the [Keep a CHANGELOG](https://keepachangelog.com/) principles.
 
+## 0.6.0-alpha - 2026-12-11
+
+### Security
+
+- Requires Symfony UX 3.9 (`symfony/ux-turbo`, `symfony/ux-twig-component`), for its hardening of the requests the
+  components answer; earlier versions are no longer accepted.
+
+### Added
+
+- `RenderedNotification` takes an `unsubscribeUrl`, the absolute HTTPS link that unsubscribes the recipient at once;
+  the `email` channel of the `first_success` mode puts it in `List-Unsubscribe`, with
+  `List-Unsubscribe-Post: List-Unsubscribe=One-Click`, the one-click unsubscription of RFC 8058 that the large mail
+  providers ask of a commercial email. A link that is not one HTTPS URI, or that holds a comma, a space or a control
+  character, is refused with `InvalidNotification`; the toast never carries it. The DKIM signature of the transport
+  must cover both headers.
+- `NotificationRepository::unmarkDigested()` gives back to the next digest the notifications of one that was not sent.
+  An implementation of the application's own adds it.
+
+### Changed
+
+- `doc/delivery.md` asks for `delivery.dedupe` as soon as a worker handles the notifications, since Messenger may
+  deliver a `SendNotification` twice, and says that the broadcast channels stay outside its window.
+- `NotificationRepository::markDigested()` marks only the notifications no digest holds yet, and returns their
+  identifiers; it returned nothing. A digest marks its notifications before the email goes, holds only those it marked,
+  and gives them back when the sender throws: when two digests of the same recipient are built at once — two workers
+  without a shared lock, a `SendDigest` Messenger delivers again —, no notification goes in both. The DBAL store marks
+  each notification by its own conditional update.
+- The alias of the `main` branch is `0.6.x-dev`, the minor version these changes open, so that the packages that
+  require 0.6 install beside the main branch.
+
 ## 0.5.2-alpha - 2026-12-08
 
 ### Changed

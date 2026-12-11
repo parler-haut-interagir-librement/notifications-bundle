@@ -1,4 +1,4 @@
-<!-- phil-dev source-sha256=928d9ef2648b50af076207883b26c677ca9c897a4bbad0e40e9f3f4240e47408 -->
+<!-- phil-dev source-sha256=c5482d247626ec94002afb1285b2962e64eb1625e9096a8623721164f05c8c34 -->
 # Livraison
 
 Ce qui arrive à une notification pour un destinataire une fois son message traité : la fenêtre des doublons, la limite
@@ -41,7 +41,7 @@ réponse de son fournisseur soit connue avant que le canal suivant soit considé
 |---|---|
 | `sms`, `sms/<transport>`, `push`, `push/<transport>` | Les transports du texter de Symfony Notifier (`texter.transports`), quand un transport de texter est configuré |
 | `chat`, `chat/<transport>` | Les transports du chatter de Symfony Notifier (`chatter.transports`), quand un transport de chatter est configuré |
-| `email`, `email/<transport>` | Les transports de Symfony Mailer (`mailer.transports`), le transport étant choisi par l'en-tête `X-Transport` : un courriel en texte brut, le titre comme objet, depuis `delivery.from` ou l'adresse des `headers` du mailer |
+| `email`, `email/<transport>` | Les transports de Symfony Mailer (`mailer.transports`), le transport étant choisi par l'en-tête `X-Transport` : un courriel en texte brut, le titre comme objet, depuis `delivery.from` ou l'adresse des `headers` du mailer ; un `RenderedNotification` muni d'un `unsubscribeUrl` ajoute `List-Unsubscribe` et `List-Unsubscribe-Post: List-Unsubscribe=One-Click` (RFC 8058) |
 | `web_push` | Le `WebPushSender` |
 
 Chaque canal de ce mode passe par des transports, jamais par `MailerInterface`, le texter ou le chatter, qui mettent le
@@ -166,6 +166,11 @@ Le stockage doit être partagé par chaque serveur, sinon chaque serveur enverra
 serveur — l'adaptateur de fichiers, APCu, tableau ou système de `symfony/cache`, ce que `cache.app` est par défaut — est
 refusé en production, sauf si `delivery.single_server` vaut `true`. Le stockage de verrous de `lock_factory` doit lui
 aussi être partagé.
+
+Activez `delivery.dedupe` dès qu'un *worker* traite les notifications. Messenger livre un message au moins une fois : un
+*worker* arrêté avant d'acquitter `SendNotification` le passe à un autre, et sans la fenêtre chaque destinataire reçoit
+la notification de nouveau. Les canaux de diffusion sont hors de la fenêtre : un `SendNotification` livré de nouveau
+après sa diffusion la publie encore.
 
 ## La limite de débit
 

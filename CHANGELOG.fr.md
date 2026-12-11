@@ -1,4 +1,4 @@
-<!-- phil-dev source-sha256=12a62f1a9041fdce8d01443e06aa9fffbc3c303f071a978772b7c1b704eece7a -->
+<!-- phil-dev source-sha256=2356716a0e0703a76a6228beab894b0d12b5953ee09b9d1730b020628f4950ac -->
 # Journal des modifications
 
 [English](CHANGELOG.md)
@@ -7,9 +7,38 @@ Tous les changements notables de `phil/notifications-bundle` sont consignés dan
 
 Les mises à jour suivent les principes de [Keep a CHANGELOG](https://keepachangelog.com/).
 
-## Non publié
+## 0.6.0-alpha - 2026-12-11
 
-La prochaine version est la 0.5.2-alpha.
+### Sécurité
+
+- Exige Symfony UX 3.9 (`symfony/ux-turbo`, `symfony/ux-twig-component`), pour son durcissement des requêtes auxquelles
+  les composants répondent ; les versions antérieures ne sont plus acceptées.
+
+### Ajouté
+
+- `RenderedNotification` prend un `unsubscribeUrl`, le lien HTTPS absolu qui désabonne le destinataire sur-le-champ ;
+  le canal `email` du mode `first_success` le met dans `List-Unsubscribe`, avec
+  `List-Unsubscribe-Post: List-Unsubscribe=One-Click`, le désabonnement en un clic de la RFC 8058 que les grands
+  fournisseurs de courriel demandent d'un courriel commercial. Un lien qui n'est pas un seul URI HTTPS, ou qui contient
+  une virgule, une espace ou un caractère de contrôle, est refusé par `InvalidNotification` ; le toast ne le porte
+  jamais. La signature DKIM du transport doit couvrir les deux en-têtes.
+- `NotificationRepository::unmarkDigested()` rend au résumé suivant les notifications d'un résumé qui n'est pas parti.
+  Une implémentation propre à l'application l'ajoute.
+
+### Modifié
+
+- `doc/delivery.md` demande `delivery.dedupe` dès qu'un *worker* traite les notifications, puisque Messenger peut livrer
+  deux fois un `SendNotification`, et dit que les canaux de diffusion restent hors de sa fenêtre.
+- `NotificationRepository::markDigested()` ne marque que les notifications qu'aucun résumé ne tient encore, et renvoie
+  leurs identifiants ; il ne renvoyait rien. Un résumé marque ses notifications avant le départ du courriel, ne tient
+  que celles qu'il a marquées, et les rend quand l'expéditeur lève une exception : quand deux résumés du même
+  destinataire sont construits en même temps — deux *workers* sans verrou partagé, un `SendDigest` que Messenger livre
+  de nouveau —, aucune notification ne va dans les deux. Le magasin DBAL marque chaque notification par sa propre mise
+  à jour conditionnelle.
+- L'alias de la branche `main` est `0.6.x-dev`, la version mineure qu'ouvrent ces changements, pour que les paquets
+  qui exigent la 0.6 s'installent à côté de la branche principale.
+
+## 0.5.2-alpha - 2026-12-08
 
 ### Modifié
 
