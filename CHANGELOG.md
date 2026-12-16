@@ -6,6 +6,33 @@ All notable changes to `phil/notifications-bundle` will be documented in this fi
 
 Updates should follow the [Keep a CHANGELOG](https://keepachangelog.com/) principles.
 
+## 0.7.0-alpha - 2026-12-16
+
+### Changed
+
+- `remote.origins` names each origin with the `whpk_` or `whsec_` keys its deliveries are signed with, such as
+  `{events: ['whpk_...']}`; the list of names of 0.6 is refused at build time. `RemoteNotificationController` takes
+  this map as its third argument, and needs `phil/standard-webhooks` 0.2, for `VerifiedWebhook::isSignedByAnyOf()`.
+- Requires `phil/url` 0.2, the minor version published on 2026-12-15, and no earlier one.
+- The development requirements take `phil/standard-webhooks-bundle` 0.5, the minor version published on 2026-12-11, and
+  no earlier one.
+
+### Security
+
+- A site of a network can no longer send notifications under the origin of another. phil/standard-webhooks-bundle
+  accepts a delivery signed by the key of any sender, and `RemoteNotificationController` then took the origin its
+  payload named on trust: a site whose key verified could deliver as any origin in `remote.origins`. The delivery is
+  now refused with a `422` unless a key of the origin it names signed it.
+- The Web Push endpoints no longer read a body longer than a subscription whole. They refused a body by its declared
+  `Content-Length` only, then read it all: a chunked body, which declares none, or a false length, went into memory
+  whole before the 4096-byte limit applied. The body is now read to one byte past the limit, and answered `413`
+  beyond it, whatever its declared length.
+- Requires `symfony/http-foundation` 8.2.2; refuses `symfony/mailer` before 8.2.2 when installed: the security releases
+  of Symfony of 2026-12-16 fix the advisories on the earlier versions, which are no longer accepted. The advisories
+  fixed: `symfony/http-foundation` `CVE-2026-149603` (high), `CVE-2026-149628` (high), `CVE-2026-151726` (high),
+  `CVE-2026-149601`, `CVE-2026-149602`, `CVE-2026-149622`, `CVE-2026-151222` and `CVE-2026-150267`; `symfony/mailer`
+  `CVE-2026-149610` and `CVE-2026-151733`.
+
 ## 0.6.0-alpha - 2026-12-11
 
 ### Security
@@ -23,11 +50,20 @@ Updates should follow the [Keep a CHANGELOG](https://keepachangelog.com/) princi
   must cover both headers.
 - `NotificationRepository::unmarkDigested()` gives back to the next digest the notifications of one that was not sent.
   An implementation of the application's own adds it.
+- `DeliveryDedupe::beginBroadcast()` and `NotificationDedupe::BROADCAST_SCOPE`: with `delivery.dedupe` enabled, the
+  broadcast channels of a type are posted to once per window, under a key of their own, drawn from the type and what
+  makes the notification, in the scope `phil_notifications.broadcast`, which names no recipient. A `SendNotification`
+  delivered again after its broadcast no longer posts it twice; a post that throws frees the key for the retry. An
+  implementation of the application's own adds the method.
 
 ### Changed
 
+- `SendNotificationHandler` queues the messages per recipient by batches of 500, and `Digests::sweep()` the
+  `SendDigest` messages of a page in one batch, through Messenger's `BatchDispatcher`: a transport that sends several
+  messages at once (Doctrine, Redis, AMQP, Amazon SQS) makes one request per batch rather than one per recipient.
+  `symfony/messenger` 8.2 or later, which brings it, is required when installed.
 - `doc/delivery.md` asks for `delivery.dedupe` as soon as a worker handles the notifications, since Messenger may
-  deliver a `SendNotification` twice, and says that the broadcast channels stay outside its window.
+  deliver a `SendNotification` twice.
 - `NotificationRepository::markDigested()` marks only the notifications no digest holds yet, and returns their
   identifiers; it returned nothing. A digest marks its notifications before the email goes, holds only those it marked,
   and gives them back when the sender throws: when two digests of the same recipient are built at once — two workers

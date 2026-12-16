@@ -1,4 +1,4 @@
-<!-- phil-dev source-sha256=2356716a0e0703a76a6228beab894b0d12b5953ee09b9d1730b020628f4950ac -->
+<!-- phil-dev source-sha256=c3ea4441bedf234840976dac900d55ae9f0af9766a18054af52dc182542190a7 -->
 # Journal des modifications
 
 [English](CHANGELOG.md)
@@ -6,6 +6,36 @@
 Tous les changements notables de `phil/notifications-bundle` sont consignés dans ce fichier.
 
 Les mises à jour suivent les principes de [Keep a CHANGELOG](https://keepachangelog.com/).
+
+## 0.7.0-alpha - 2026-12-16
+
+### Modifié
+
+- `remote.origins` nomme chaque origine avec les clés `whpk_` ou `whsec_` qui signent ses livraisons, comme
+  `{events: ['whpk_...']}` ; la liste de noms de la 0.6 est refusée à la construction. `RemoteNotificationController`
+  prend cette table en troisième argument, et demande `phil/standard-webhooks` 0.2, pour
+  `VerifiedWebhook::isSignedByAnyOf()`.
+- Exige `phil/url` 0.2, la version mineure publiée le 2026-12-15, et aucune plus ancienne.
+- Les dépendances de développement prennent `phil/standard-webhooks-bundle` 0.5, la version mineure publiée le
+  2026-12-11, et aucune plus ancienne.
+
+### Sécurité
+
+- Un site d'un réseau ne peut plus envoyer de notifications sous l'origine d'un autre. phil/standard-webhooks-bundle
+  accepte une livraison signée par la clé de n'importe quel expéditeur, et `RemoteNotificationController` croyait
+  ensuite sur parole l'origine que nommait sa charge utile : un site dont la clé était vérifiée pouvait livrer sous
+  n'importe quelle origine de `remote.origins`. La livraison est maintenant refusée par un `422` si aucune clé de
+  l'origine qu'elle nomme ne l'a signée.
+- Les points de terminaison de Web Push ne lisent plus en entier un corps plus long qu'un abonnement. Ils refusaient un
+  corps sur son seul `Content-Length` déclaré, puis le lisaient en entier : un corps découpé (chunked), qui n'en déclare
+  aucun, ou une longueur fausse, passait en mémoire en entier avant que la limite de 4096 octets s'applique. Le corps
+  est maintenant lu jusqu'à un octet au-delà de la limite, et répondu `413` au-delà, quelle que soit sa longueur
+  déclarée.
+- Exige `symfony/http-foundation` en 8.2.2 ; refuse `symfony/mailer` avant la 8.2.2 quand il est installé : les versions
+  de sécurité de Symfony du 2026-12-16 corrigent les avis sur les versions antérieures, qui ne sont plus acceptées. Les
+  avis corrigés : `symfony/http-foundation` `CVE-2026-149603` (élevé), `CVE-2026-149628` (élevé), `CVE-2026-151726`
+  (élevé), `CVE-2026-149601`, `CVE-2026-149602`, `CVE-2026-149622`, `CVE-2026-151222` et `CVE-2026-150267` ;
+  `symfony/mailer` `CVE-2026-149610` et `CVE-2026-151733`.
 
 ## 0.6.0-alpha - 2026-12-11
 
@@ -24,11 +54,21 @@ Les mises à jour suivent les principes de [Keep a CHANGELOG](https://keepachang
   jamais. La signature DKIM du transport doit couvrir les deux en-têtes.
 - `NotificationRepository::unmarkDigested()` rend au résumé suivant les notifications d'un résumé qui n'est pas parti.
   Une implémentation propre à l'application l'ajoute.
+- `DeliveryDedupe::beginBroadcast()` et `NotificationDedupe::BROADCAST_SCOPE` : avec `delivery.dedupe` activé, les
+  canaux de diffusion d'un type reçoivent une seule publication par fenêtre, sous une clé qui leur est propre, tirée du
+  type et de ce qui fait la notification, dans la portée `phil_notifications.broadcast`, qui ne nomme aucun
+  destinataire. Un `SendNotification` livré de nouveau après sa diffusion ne la publie plus deux fois ; une publication
+  qui lève une exception libère la clé pour la nouvelle tentative. Une implémentation propre à l'application ajoute la
+  méthode.
 
 ### Modifié
 
+- `SendNotificationHandler` met en file les messages par destinataire par lots de 500, et `Digests::sweep()` les
+  messages `SendDigest` d'une page en un seul lot, par le `BatchDispatcher` de Messenger : un transport qui envoie
+  plusieurs messages à la fois (Doctrine, Redis, AMQP, Amazon SQS) fait une requête par lot plutôt qu'une par
+  destinataire. `symfony/messenger` 8.2 ou plus récent, qui l'apporte, est exigé quand il est installé.
 - `doc/delivery.md` demande `delivery.dedupe` dès qu'un *worker* traite les notifications, puisque Messenger peut livrer
-  deux fois un `SendNotification`, et dit que les canaux de diffusion restent hors de sa fenêtre.
+  deux fois un `SendNotification`.
 - `NotificationRepository::markDigested()` ne marque que les notifications qu'aucun résumé ne tient encore, et renvoie
   leurs identifiants ; il ne renvoyait rien. Un résumé marque ses notifications avant le départ du courriel, ne tient
   que celles qu'il a marquées, et les rend quand l'expéditeur lève une exception : quand deux résumés du même
