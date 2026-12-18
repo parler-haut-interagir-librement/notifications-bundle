@@ -1,4 +1,4 @@
-<!-- phil-dev source-sha256=c3ea4441bedf234840976dac900d55ae9f0af9766a18054af52dc182542190a7 -->
+<!-- phil-dev source-sha256=21bfe7f2c98da099dd88529e8f060eb2873639d908558a828eee4a39fdc10308 -->
 # Journal des modifications
 
 [English](CHANGELOG.md)
@@ -6,6 +6,28 @@
 Tous les changements notables de `phil/notifications-bundle` sont consignés dans ce fichier.
 
 Les mises à jour suivent les principes de [Keep a CHANGELOG](https://keepachangelog.com/).
+
+## 0.7.1-alpha - 2026-12-18
+
+### Modifié
+
+- Les dépendances de développement acceptent `phil/standard-webhooks-bundle` 0.6, la version mineure qu'ouvre sa branche
+  principale, comme la 0.5.
+- Exige `phil/standard-webhooks` 0.2, pour le `isSignedByAnyOf()` qu'appelle `RemoteNotificationController` ; la 0.1
+  n'est plus acceptée.
+- Accepte `phil/url` 0.3, la version mineure qu'ouvre sa branche principale, ainsi que 0.2.
+
+### Sécurité
+
+- Refuse `symfony/http-client`, `symfony/mime` et `symfony/routing` avant la 8.2.2 quand ils sont installés : le paquet
+  s'en sert à l'exécution quand l'application les a, et les versions de sécurité de Symfony du 2026-12-16 corrigent les
+  avis sur les versions antérieures, qui ne sont plus acceptées. Les avis corrigés : `symfony/http-client`
+  `CVE-2026-151740` (élevé), `CVE-2026-149624`, `CVE-2026-149625`, `CVE-2026-149634`, `CVE-2026-149651`,
+  `CVE-2026-149652`, `CVE-2026-151737`, `CVE-2026-151741` et `CVE-2026-149626` ; `symfony/mime` `CVE-2026-149604`
+  (élevé), `CVE-2026-149605` (élevé), `CVE-2026-149606` (élevé), `CVE-2026-149607` et `CVE-2026-149608` ;
+  `symfony/routing` `CVE-2026-149619`, `CVE-2026-149620` et `CVE-2026-149621`.
+- Exige `phil/rate-limit` 0.1.3-alpha, son dernier correctif de sécurité ; les versions antérieures ne sont plus
+  acceptées.
 
 ## 0.7.0-alpha - 2026-12-16
 

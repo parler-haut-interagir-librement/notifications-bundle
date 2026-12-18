@@ -29,8 +29,9 @@
         "ext-mbstring": "*",
         "ext-sodium": "*",
         "doctrine/dbal": "^4.6",
-        "phil/rate-limit": "^0.1@dev",
-        "phil/url": "^0.2@dev",
+        "phil/rate-limit": "^0.1.3@dev",
+        "phil/standard-webhooks": "^0.2@dev",
+        "phil/url": "^0.2@dev || ^0.3@dev",
         "psr/clock": "^1.0",
         "psr/event-dispatcher": "^1.0",
         "psr/log": "^3.0",
@@ -53,8 +54,7 @@
         "nyholm/psr7": "^1.8",
         "phil/circuit-breaker": "^0.1@dev || ^0.2@dev",
         "phil/idempotency": "^0.3@dev",
-        "phil/standard-webhooks": "^0.1@dev",
-        "phil/standard-webhooks-bundle": "^0.5@dev",
+        "phil/standard-webhooks-bundle": "^0.5@dev || ^0.6@dev",
         "phpunit/phpunit": "^13.4",
         "symfony/asset": "^8.2",
         "symfony/asset-mapper": "^8.2",
@@ -84,12 +84,15 @@
         "symfony/twig-bridge": "^8.2",
         "symfony/twig-bundle": "^8.2",
         "symfony/ux-turbo": "^3.9.1",
-        "symfony/ux-twig-component": "^3.9",
+        "symfony/ux-twig-component": "^3.9.1",
         "twig/twig": "^3.31.1"
     },
     "conflict": {
+        "symfony/http-client": "<8.2.2",
         "symfony/mailer": "<8.2.2",
-        "symfony/messenger": "<8.2"
+        "symfony/messenger": "<8.2",
+        "symfony/mime": "<8.2.2",
+        "symfony/routing": "<8.2.2"
     },
     "suggest": {
         "ext-intl": "For the labels that follow a count, ICU messages that the translator formats with it",
@@ -132,7 +135,7 @@
     },
     "extra": {
         "branch-alias": {
-            "dev-main": "0.6.x-dev"
+            "dev-main": "0.7.x-dev"
         }
     }
 }
