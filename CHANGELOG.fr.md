@@ -1,4 +1,4 @@
-<!-- phil-dev source-sha256=21bfe7f2c98da099dd88529e8f060eb2873639d908558a828eee4a39fdc10308 -->
+<!-- phil-dev source-sha256=6f29a7ad9dae766a7b9c3cb27a8723c124169a5582eb62adce4692ce921b6577 -->
 # Journal des modifications
 
 [English](CHANGELOG.md)
@@ -6,6 +6,24 @@
 Tous les changements notables de `phil/notifications-bundle` sont consignés dans ce fichier.
 
 Les mises à jour suivent les principes de [Keep a CHANGELOG](https://keepachangelog.com/).
+
+## 0.7.2-alpha - 2026-12-22
+
+### Modifié
+
+- Les dépendances de développement prennent `phil/standard-webhooks-bundle` 0.7, la version mineure publiée le
+  2026-12-18, et aucune plus ancienne.
+- Un test tient la cloche et la liste à leur nombre de requêtes, afin qu'aucune requête ne s'ajoute pour chaque ligne.
+  Les dépendances de développement prennent `phil/dev-tools`, dont `QueryBudget` les compte.
+
+### Sécurité
+
+- [Mercure](doc/fr/installation.md#mercure), dans l'installation, demande FrankenPHP 1.14.2 ou plus récent pour son hub
+  intégré : cette version embarque Mercure 1.1.9 et corrige treize failles de FrankenPHP, dont une haute, qu'aucune
+  version du bundle ni de ses dépendances ne ferme.
+- Refuse `twig/twig` avant la 3.32.1 quand il est installé : la version de sécurité de Twig du 2026-12-21 corrige les
+  avis sur les versions antérieures, qui ne sont plus acceptées. Les avis corrigés : `CVE-2026-156287` (élevé),
+  `CVE-2026-156288`, `CVE-2026-156285` et `CVE-2026-156286`.
 
 ## 0.7.1-alpha - 2026-12-18
 

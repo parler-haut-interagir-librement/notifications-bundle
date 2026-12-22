@@ -53,8 +53,9 @@
         "minishlink/web-push": "^11.0.1",
         "nyholm/psr7": "^1.8",
         "phil/circuit-breaker": "^0.1@dev || ^0.2@dev",
+        "phil/dev-tools": "^0.9@alpha",
         "phil/idempotency": "^0.3@dev",
-        "phil/standard-webhooks-bundle": "^0.5@dev || ^0.6@dev",
+        "phil/standard-webhooks-bundle": "^0.7@dev",
         "phpunit/phpunit": "^13.4",
         "symfony/asset": "^8.2",
         "symfony/asset-mapper": "^8.2",
@@ -85,14 +86,15 @@
         "symfony/twig-bundle": "^8.2",
         "symfony/ux-turbo": "^3.9.1",
         "symfony/ux-twig-component": "^3.9.1",
-        "twig/twig": "^3.31.1"
+        "twig/twig": "^3.32.1"
     },
     "conflict": {
         "symfony/http-client": "<8.2.2",
         "symfony/mailer": "<8.2.2",
         "symfony/messenger": "<8.2",
         "symfony/mime": "<8.2.2",
-        "symfony/routing": "<8.2.2"
+        "symfony/routing": "<8.2.2",
+        "twig/twig": "<3.32.1"
     },
     "suggest": {
         "ext-intl": "For the labels that follow a count, ICU messages that the translator formats with it",
