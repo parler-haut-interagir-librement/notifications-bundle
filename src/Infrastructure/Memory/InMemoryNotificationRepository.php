@@ -6,16 +6,18 @@ namespace Phil\NotificationsBundle\Infrastructure\Memory;
 
 use DateTimeImmutable;
 use Override;
+use Phil\NotificationsBundle\Domain\Contract\MemberNotifications;
 use Phil\NotificationsBundle\Domain\Contract\NotificationRepository;
 use Phil\NotificationsBundle\Domain\Model\Notification;
 use Phil\NotificationsBundle\Domain\Status\NotificationState;
+use Phil\NotificationsBundle\Domain\ValueObject\SubjectReference;
 use Symfony\Contracts\Service\ResetInterface;
 
 /**
  * The notifications in memory, for tests and demonstrations: they last as long as the process, and are forgotten when
  * the container is reset between requests.
  */
-final class InMemoryNotificationRepository implements NotificationRepository, ResetInterface
+final class InMemoryNotificationRepository implements NotificationRepository, MemberNotifications, ResetInterface
 {
     /** @var array<string, Notification> by identifier */
     private array $notifications = [];
@@ -28,7 +30,7 @@ final class InMemoryNotificationRepository implements NotificationRepository, Re
     {
         if ($collapse) {
             foreach ($this->notifications as $kept) {
-                if ($kept->recipient === $notification->recipient && NotificationState::Unread === $kept->state && $kept->groupKey() === $notification->groupKey()) {
+                if ($kept->recipient === $notification->recipient && NotificationState::Unread === $kept->state && $kept->groupKey() === $notification->groupKey() && $kept->origin === $notification->origin) {
                     $kept->collapse($notification);
                     $this->digested = array_diff($this->digested, [$kept->id]);
 
@@ -92,23 +94,31 @@ final class InMemoryNotificationRepository implements NotificationRepository, Re
     }
 
     #[Override]
-    public function undigested(string $recipient, DateTimeImmutable $since, int $limit): array
+    public function undigested(string $recipient, DateTimeImmutable $since, int $limit, ?array $types = null): array
     {
-        $pending = $this->select(fn (Notification $n): bool => $n->recipient === $recipient && $this->awaits($n, $since));
+        $pending = $this->awaitingOf($recipient, $since, $types);
         usort($pending, static fn (Notification $a, Notification $b): int => [$a->updatedAt, $a->id] <=> [$b->updatedAt, $b->id]);
 
         return \array_slice($pending, 0, $limit);
     }
 
     #[Override]
-    public function markDigested(string $recipient, array $ids, DateTimeImmutable $at): array
+    public function undigestedCount(string $recipient, DateTimeImmutable $since, ?array $types = null): int
+    {
+        return \count($this->awaitingOf($recipient, $since, $types));
+    }
+
+    #[Override]
+    public function markDigested(string $recipient, array $notifications, DateTimeImmutable $at): array
     {
         $marked = [];
 
-        foreach ($ids as $id) {
-            if ($this->find($recipient, $id) instanceof Notification && !\in_array($id, $this->digested, true)) {
-                $this->digested[] = $id;
-                $marked[] = $id;
+        foreach ($notifications as $notification) {
+            $kept = $this->find($recipient, $notification->id);
+
+            if (NotificationState::Unread === $kept?->state && $kept->count === $notification->count && !\in_array($kept->id, $this->digested, true)) {
+                $this->digested[] = $kept->id;
+                $marked[] = $kept->id;
             }
         }
 
@@ -153,10 +163,39 @@ final class InMemoryNotificationRepository implements NotificationRepository, Re
     }
 
     #[Override]
+    public function everyNotificationOf(string $member): array
+    {
+        $kept = $this->select(static fn (Notification $n): bool => $n->recipient === $member);
+        ksort($kept, \SORT_STRING);
+
+        return array_values($kept);
+    }
+
+    #[Override]
+    public function eraseMember(string $member, SubjectReference $asSubject): void
+    {
+        $this->notifications = $this->select(static fn (Notification $n): bool => $n->recipient !== $member && $n->subject?->key() !== $asSubject->key());
+
+        foreach ($this->select(static fn (Notification $n): bool => $n->actor === $member) as $caused) {
+            $caused->forgetActor();
+        }
+    }
+
+    #[Override]
     public function reset(): void
     {
         $this->notifications = [];
         $this->digested = [];
+    }
+
+    /**
+     * @param ?list<string> $types
+     *
+     * @return array<string, Notification>
+     */
+    private function awaitingOf(string $recipient, DateTimeImmutable $since, ?array $types): array
+    {
+        return $this->select(fn (Notification $n): bool => $n->recipient === $recipient && $this->awaits($n, $since) && (null === $types || \in_array($n->type, $types, true)));
     }
 
     private function awaits(Notification $notification, DateTimeImmutable $since): bool

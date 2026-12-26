@@ -15,12 +15,15 @@ use Phil\NotificationsBundle\Application\Preferences\QuietHours;
 use Phil\NotificationsBundle\Application\Preferences\RecipientSettings;
 use Phil\NotificationsBundle\Domain\Exception\InvalidNotification;
 use Phil\NotificationsBundle\Infrastructure\Doctrine\DbalPreferences;
+use Phil\NotificationsBundle\Infrastructure\Doctrine\KnownRecipientUnsubscriber;
 use Phil\NotificationsBundle\Infrastructure\Doctrine\NotificationSchemaListener;
 use Phil\NotificationsBundle\Infrastructure\Doctrine\NotificationTables;
+use Phil\NotificationsBundle\Tests\Unit\Fixture\Directory;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 
 #[CoversClass(DbalPreferences::class)]
+#[CoversClass(KnownRecipientUnsubscriber::class)]
 #[CoversClass(NotificationTables::class)]
 #[CoversClass(NotificationSchemaListener::class)]
 final class DbalPreferencesTest extends TestCase
@@ -31,6 +34,15 @@ final class DbalPreferencesTest extends TestCase
 
         self::assertSame($defaults, new DbalPreferences($this->connection(), $defaults)->settingsFor('42'));
         self::assertSame(DigestFrequency::Never, new DbalPreferences($this->connection())->settingsFor('42')->digest);
+    }
+
+    public function testWhatARecipientChoseIsToldApartFromTheDefaults(): void
+    {
+        $preferences = new DbalPreferences($this->connection(), new RecipientSettings(DigestFrequency::Weekly));
+        $preferences->save('42', new RecipientSettings(DigestFrequency::Daily));
+
+        self::assertSame(DigestFrequency::Daily, $preferences->chosenBy('42')?->digest);
+        self::assertNull($preferences->chosenBy('43'));
     }
 
     public function testUnsubscribingStopsTheDigestAndKeepsTheRest(): void
@@ -48,6 +60,23 @@ final class DbalPreferencesTest extends TestCase
 
         new DbalPreferences($connection)->unsubscribe('44');
         self::assertFalse($connection->fetchOne('SELECT settings FROM phil_notification_preferences WHERE recipient = ?', ['44']), 'no row for a recipient who never had a digest');
+    }
+
+    public function testTheLinkOfAnErasedMemberWritesNothing(): void
+    {
+        $connection = $this->connection();
+        $preferences = new DbalPreferences($connection, new RecipientSettings(DigestFrequency::Daily));
+        $preferences->save('43', new RecipientSettings(DigestFrequency::Weekly));
+
+        $unsubscriber = new KnownRecipientUnsubscriber($preferences, new Directory(['42' => 'ada@example.test']));
+
+        foreach (['42', '43', '44', '44'] as $recipient) {
+            $unsubscriber->unsubscribe($recipient);
+        }
+
+        self::assertSame(DigestFrequency::Never, $preferences->chosenBy('42')?->digest, 'reached by the directory');
+        self::assertSame(DigestFrequency::Never, $preferences->chosenBy('43')?->digest, 'who chose, without an address for now');
+        self::assertNull($preferences->chosenBy('44'), 'erased');
     }
 
     public function testSettingsAreSavedReplacedAndForgotten(): void
@@ -162,7 +191,7 @@ final class DbalPreferencesTest extends TestCase
             self::assertTrue($table->hasIndex('phil_notifications_'.$index), $index);
         }
 
-        self::assertCount(2, NotificationTables::configure($schema)->getTables());
+        self::assertCount(3, NotificationTables::configure($schema)->getTables());
     }
 
     public function testThePreferencesTableIsLeftOutWhenNotUsed(): void

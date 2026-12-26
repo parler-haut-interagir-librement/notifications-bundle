@@ -1,4 +1,4 @@
-<!-- phil-dev source-sha256=6f29a7ad9dae766a7b9c3cb27a8723c124169a5582eb62adce4692ce921b6577 -->
+<!-- phil-dev source-sha256=6e4e77bcfb7f215efabe2118b35f3d3c57d7522af49f92189c370333b18a61e9 -->
 # Journal des modifications
 
 [English](CHANGELOG.md)
@@ -6,6 +6,101 @@
 Tous les changements notables de `phil/notifications-bundle` sont consignés dans ce fichier.
 
 Les mises à jour suivent les principes de [Keep a CHANGELOG](https://keepachangelog.com/).
+
+## 0.8.0-alpha - 2026-12-26
+
+### Ajouté
+
+- Un gabarit lit `%actor_known%`, `yes` ou `no` : si l'acteur a un nom à afficher.
+- `NotificationsPrivacy` : avec `phil/privacy-bundle` 0.6.4 ou plus récent, les notifications, les préférences et les
+  abonnements de poussée d'un membre font partie de ses demandes d'accès et d'effacement, qui les laissaient de côté tant
+  que l'application n'écrivait pas les siens. L'effacement supprime aussi les notifications que les autres ont reçues au
+  sujet du membre, et le retire de celles qu'il a causées. Retirez votre exportateur et votre effaceur : voir
+  [Mise à niveau depuis 0.7](doc/fr/installation.md#mise-à-niveau-depuis-07) et [Vie privée](doc/fr/privacy.md).
+- `phil_notifications.member_subject_type` : le type d'un sujet qui nomme un membre, `member` par défaut.
+- `MemberNotifications`, que les deux magasins du bundle implémentent, et `DbalPreferences::chosenBy()`, null pour un
+  destinataire qui n'a jamais choisi.
+- `SendDigests` et `SendDigest` prennent `since`, jusqu'où le résumé regarde en arrière, comme `Digests::sweep()` et
+  `Digests::send()` ; `DigestFrequency::since()` le calcule.
+- Le premier résumé après une panne contient les jours manqués : avec `store: dbal`, le port `DigestRuns` garde jusqu'où
+  chaque fréquence a été balayée. Voir [Après une panne](doc/fr/digest.md#après-une-panne).
+
+### Modifié
+
+- **Rupture** : un message de clavardage est du texte brut. Chez Slack, du gras, un lien ou une mention écrits dans une
+  traduction s'affichent tels quels ; chez Discord, aucune mention n'appelle personne ; ailleurs, une espace sans chasse
+  coupe les mentions et les balises. Nouvelle option `chat_services` pour les transports du chatter qui ne se nomment
+  pas `discord` ou `slack`.
+- **Rupture.** Avec `store: dbal`, une migration crée la table `phil_notification_digest_run` ; les résumés échouent sans
+  elle. Voir [Mise à niveau depuis 0.7](doc/fr/installation.md#mise-à-niveau-depuis-07).
+- **Rupture.** Un résumé laisse de côté les types sans le canal `email`, et ceux dont le destinataire a refusé le
+  courriel : il les contenait, si bien que qui refusait les courriels d'un type le recevait quand même par courriel. Ils
+  ne prennent aucune place dans `digest.limit`.
+- **Rupture.** `Digests` prend les `NotificationTypes`, et `NotificationRepository::undigested()` les types à garder.
+- **Rupture.** `NotificationRepository::markDigested()` prend les notifications, et non plus leurs identifiants, et
+  `undigestedCount()` rejoint l'interface.
+- **Rupture.** Une notification `fan_out` qu'aucun canal n'a prise finit en `failed`, et non plus en `sent` : voir
+  Corrigé.
+- **Rupture.** `DigestSender::send()` prend `int $left` : un résumé qui dépasse `digest.limit` dit combien d'autres
+  notifications attendent dans le centre, alors que le reste pouvait n'entrer dans aucun résumé, sans un mot.
+- Le pied d'un résumé ne dit plus que le destinataire l'a choisi, ce qui est faux du résumé qu'un site envoie par
+  défaut.
+- `Digests::sweep()`, sans bus, compte les résumés envoyés, et non plus les destinataires sans contact.
+- Les notifications de deux sites au même sujet ne se regroupent plus en une seule, ni ne se remplacent dans le
+  navigateur : celle qui restait portait le nom du premier site et les données du second.
+- Les dépendances de développement nomment `symfony/dom-crawler`, que les tests fonctionnels emploient.
+- Accepte `phil/rate-limit` 0.2, la version mineure qu'ouvre sa branche principale, ainsi que 0.1.3.
+- Les dépendances de développement acceptent `phil/privacy-bundle` 0.7, la version mineure qu'ouvre sa branche
+  principale, ainsi que 0.6.4.
+- Les dépendances de développement acceptent `phil/standard-webhooks-bundle` 0.8, la version mineure qu'ouvre sa branche
+  principale, ainsi que 0.7.
+- Les dépendances de développement nomment `phil/bench`, qui exécute les bancs d'essai.
+
+### Corrigé
+
+- Le centre le dit quand une notification ne peut pas être marquée lue ou archivée : un refus, une connexion perdue ou
+  une session terminée ne changeaient rien, sans un mot.
+- Marquer une notification lue retire sa mention « (non lue) », les marquer toutes lues retire aussi leurs boutons, et
+  le nombre que la cloche donne aux lecteurs d'écran suit celui qui est affiché. Le focus n'est plus perdu avec le
+  bouton pressé.
+- Une notification `fan_out` qu'aucun canal n'a prise — pas d'adresse, pas d'expéditeur, une poussée refusée — n'est
+  plus comptée comme envoyée, ni tenue pour livrée par la fenêtre des doublons ; Messenger retente un refus.
+- Un destinataire dont l'annuaire ne donne d'adresse que pour un canal y est servi : l'adresse qui manquait à l'autre,
+  courriel ou texto, faisait échouer toute la livraison. Il est sauté comme `no_contact`.
+- Une notification d'un type réglé `digest: false` part par courriel sur-le-champ et ne revient plus dans le résumé.
+- Une notification qui arrive pendant qu'on lit, ou archive, celle où elle se regroupe reste non lue au lieu de s'y
+  joindre sans être vue. Deux notifications regroupées en même temps comptent toutes les deux.
+- Une notification lue, archivée ou regroupée pendant que se construit un résumé n'y part plus dans son ancien état, et
+  n'est plus tenue pour envoyée.
+- Sans Twig, le lien signé d'un résumé montre le bouton qui l'arrête, alors qu'il ne montrait que la question.
+- [Préférences](doc/fr/preferences.md) dit de relire les réglages juste avant `save()`, qui les remplace tous.
+
+### Sécurité
+
+- Un navigateur qu'un autre membre a utilisé ne continue plus d'afficher les notifications du précédent : le bouton Web
+  Push demande au site si l'abonnement est celui du membre, par la nouvelle route `phil_notifications_push_status`, et
+  le retire sinon. Une application qui déclare à la main les routes de poussée ajoute celle-ci, sans quoi le bouton ne
+  peut pas être affiché. Nouveau contrôleur `web-push-logout`, pour retirer l'abonnement à la déconnexion : posez-le sur
+  votre formulaire.
+- Le nom d'un membre ou un titre qu'il a choisi, comme `@everyone` ou `<!channel>`, n'appelle plus tout un salon Discord
+  ou Slack quand une notification y est publiée.
+- Une livraison d'un réseau que ce site n'a pas réussi à recevoir n'est plus tenue pour traitée, ce qui la perdait à la
+  tentative suivante : avec le magasin de phil/standard-webhooks-bundle, son identifiant et la notification forment une
+  seule transaction.
+- Ce magasin garde à part les identifiants de chaque origine, pour qu'un site ne puisse pas faire ignorer la
+  notification d'un autre en envoyant son identifiant d'abord. Une livraison traitée avant la mise à niveau peut être
+  livrée une fois de plus si elle est renvoyée après.
+- Un abonnement de poussée dont la clé publique n'est pas un point de la courbe P-256 est refusé par un `422`, et celui
+  qui était déjà gardé est laissé de côté. Un membre qui envoyait une telle clé faisait échouer chaque livraison qui lui
+  était destinée et, sans bus, privait de la notification les destinataires suivants.
+- Un navigateur pour lequel aucun message ne peut être chiffré n'arrête plus les autres navigateurs du membre et, sans
+  bus, une erreur sur un destinataire n'arrête plus les autres : la première est lancée une fois chacun servi.
+- Le lien signé d'un résumé, suivi après l'effacement du membre, n'écrit plus de ligne avec son identifiant :
+  `KnownRecipientUnsubscriber` se place devant les préférences `dbal`.
+- Un résumé que Messenger retente ne perd plus les notifications sorties de sa fenêtre entre-temps : le message porte
+  jusqu'où il regarde en arrière. Le calendrier le compte depuis l'exécution prévue, pour qu'une exécution traitée en
+  retard ne laisse aucun trou après la précédente. Les messages déjà en file se lisent toujours. Voir
+  [Résumé et conservation](doc/fr/digest.md#un-résumé-retenté).
 
 ## 0.7.2-alpha - 2026-12-22
 

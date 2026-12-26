@@ -147,13 +147,15 @@ final readonly class MemberRecipient implements CurrentRecipient
 
 | Method | Contract |
 |---|---|
-| `send(RecipientInterface $contact, DigestFrequency $frequency, non-empty-list<RenderedNotification> $notifications, ?string $locale): void` | Sends one digest |
+| `send(RecipientInterface $contact, DigestFrequency $frequency, non-empty-list<RenderedNotification> $notifications, ?string $locale, int $left): void` | Sends one digest; `$left` more wait in the centre past its limit |
 
 ### `DigestUnsubscriber`
 
-`Phil\NotificationsBundle\Application\Contract\DigestUnsubscriber` (`digest.unsubscriber`) — `DbalPreferences` with
-the `dbal` preferences; none with the others, and then a digest carries no link to unsubscribe. An application that
-keeps its members' settings itself implements it beside its `NotificationPreferences`.
+`Phil\NotificationsBundle\Application\Contract\DigestUnsubscriber` (`digest.unsubscriber`) —
+`KnownRecipientUnsubscriber`, over `DbalPreferences`, with the `dbal` preferences; none with the others, and then a
+digest carries no link to unsubscribe. An application that keeps its members' settings itself implements it beside its
+`NotificationPreferences`. The link lasts a year: check that the member still exists before writing anything.
+`KnownRecipientUnsubscriber` relies on `RecipientDirectory::contact()`, null for an erased account.
 
 | Method | Contract |
 |---|---|
@@ -186,9 +188,20 @@ recipient, the latest; an application points the alias at its own store.
 
 `Phil\NotificationsBundle\Domain\Contract\NotificationRepository` (`store`) — `DbalNotificationRepository` or
 `InMemoryNotificationRepository`. Every read and change of a centre names its recipient; `record()` collapses into a
-similar unread notification when asked, and the digest and purge methods work a page at a time. `markDigested()`
-marks only the notifications no digest holds yet and returns them, so that two digests built at once share none;
-`unmarkDigested()` gives back those of a digest that was not sent.
+similar unread notification when asked — the same type and subject, from the same site —, and the digest and purge
+methods work a page at a time. `markDigested()` takes the notifications `undigested()` gave, marks only those no digest
+holds yet and that did not change since, and returns their identifiers, so that two digests built at once share none;
+`unmarkDigested()` gives back those of a digest that was not sent. `undigested()` keeps the types it is given, and
+`undigestedCount()` counts them without a limit.
+
+### `DigestRuns`
+
+`Phil\NotificationsBundle\Application\Contract\DigestRuns` — `DbalDigestRuns` with `store: dbal`.
+
+| Method | Contract |
+|---|---|
+| `coveredUntil(DigestFrequency $frequency): ?DateTimeImmutable` | When the last complete sweep of the frequency started; null before the first |
+| `record(DigestFrequency $frequency, DateTimeImmutable $coveredUntil): void` | Keeps the moment, unless a later one is there |
 
 ## Services the application calls
 
@@ -210,8 +223,8 @@ alerts; it never receives an address.
 
 ## Messages
 
-`SendNotification`, `SendDigests`, `SendDigest` and `PurgeNotifications` carry identifiers only; the application
-routes them as it wishes. It leaves `SendEmailMessage`, `SmsMessage` and `ChatMessage` unrouted: they hold addresses
+`SendNotification`, `SendDigests`, `SendDigest` and `PurgeNotifications` carry identifiers only, and for the digests how
+far back they look; the application routes them as it wishes. It leaves `SendEmailMessage`, `SmsMessage` and `ChatMessage` unrouted: they hold addresses
 and text; see [Sending](sending.md#messenger).
 
 ## Templates and translations

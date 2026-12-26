@@ -9,10 +9,12 @@ use Minishlink\WebPush\WebPush;
 use Phil\CircuitBreaker\CircuitBreakers;
 use Phil\Idempotency\IdempotencyGuard;
 use Phil\Idempotency\Store\CacheIdempotencyStore;
+use Phil\NotificationsBundle\Application\ChatMessages;
 use Phil\NotificationsBundle\Application\CheckedCurrentRecipient;
 use Phil\NotificationsBundle\Application\Contract\AudienceProvider;
 use Phil\NotificationsBundle\Application\Contract\ChannelSender;
 use Phil\NotificationsBundle\Application\Contract\CurrentRecipient;
+use Phil\NotificationsBundle\Application\Contract\DigestRuns;
 use Phil\NotificationsBundle\Application\Contract\DigestSender;
 use Phil\NotificationsBundle\Application\Contract\DigestUnsubscriber;
 use Phil\NotificationsBundle\Application\Contract\NotificationPreferences;
@@ -48,9 +50,11 @@ use Phil\NotificationsBundle\Domain\Contract\NotificationRepository;
 use Phil\NotificationsBundle\Infrastructure\CircuitBreaker\ChannelBreakers;
 use Phil\NotificationsBundle\Infrastructure\Console\PurgeCommand;
 use Phil\NotificationsBundle\Infrastructure\Console\VapidKeysCommand;
+use Phil\NotificationsBundle\Infrastructure\Doctrine\DbalDigestRuns;
 use Phil\NotificationsBundle\Infrastructure\Doctrine\DbalNotificationRepository;
 use Phil\NotificationsBundle\Infrastructure\Doctrine\DbalPreferences;
 use Phil\NotificationsBundle\Infrastructure\Doctrine\DbalPushSubscriptions;
+use Phil\NotificationsBundle\Infrastructure\Doctrine\KnownRecipientUnsubscriber;
 use Phil\NotificationsBundle\Infrastructure\Doctrine\NotificationSchemaListener;
 use Phil\NotificationsBundle\Infrastructure\Http\CentreController;
 use Phil\NotificationsBundle\Infrastructure\Http\CentreRequest;
@@ -67,6 +71,7 @@ use Phil\NotificationsBundle\Infrastructure\Memory\InMemoryPushSubscriptions;
 use Phil\NotificationsBundle\Infrastructure\Mercure\MercureToasts;
 use Phil\NotificationsBundle\Infrastructure\Notifier\EmptyRecipientDirectory;
 use Phil\NotificationsBundle\Infrastructure\Notifier\NotifierChannelSender;
+use Phil\NotificationsBundle\Infrastructure\Privacy\NotificationsPrivacy;
 use Phil\NotificationsBundle\Infrastructure\Remote\RemoteNotificationController;
 use Phil\NotificationsBundle\Infrastructure\Scheduler\NotificationSchedule;
 use Phil\NotificationsBundle\Infrastructure\Security\NoCurrentRecipient;
@@ -77,6 +82,7 @@ use Phil\NotificationsBundle\Infrastructure\Twig\ToastsComponent;
 use Phil\NotificationsBundle\Infrastructure\Twig\WebPushComponent;
 use Phil\NotificationsBundle\Infrastructure\WebPush\MinishlinkWebPushSender;
 use Phil\NotificationsBundle\Infrastructure\WebPush\VapidKeys;
+use Phil\PrivacyBundle\Application\Contract\PersonalDataEraser;
 use Phil\RateLimit\RateLimitGuard;
 use Phil\StandardWebhooks\ProcessedWebhookRepository;
 use Phil\StandardWebhooks\VerifiedWebhook;
@@ -111,11 +117,16 @@ final class NotificationsServices
 
     public const string CHANNEL_SENDER_TAG = 'phil_notifications.channel_sender';
 
+    /** The tags phil/privacy-bundle gathers its exporters and erasers by. */
+    public const string PRIVACY_EXPORTER_TAG = 'phil_privacy.exporter';
+
+    public const string PRIVACY_ERASER_TAG = 'phil_privacy.eraser';
+
     /** The hidden parameter of the cache pool of the window of duplicates, checked by `NotificationsPass`. */
     public const string DEDUPE_POOL_PARAMETER = '.phil_notifications.dedupe_pool';
 
     /**
-     * @param array{store: string, connection: string, preferences: string, recipient_directory: ?string, current_recipient: ?string, web_push_sender: ?string, message_bus: ?string, defaults: array{digest: string, quiet_hours?: array{start: string, end: string, timezone: string}, opt_outs: list<string>, locale: ?string}, delivery: array{single_server: bool, from: ?string, dedupe: array{enabled: bool, ttl: int, store: ?string, cache_pool: ?string, lock_factory: string}, rate_limiter: ?string}, types: array<string, array{channels: list<string>, broadcast: list<string>, collapse: bool, digest: bool, toast: bool, importance: string, title: ?string, body: ?string, delivery: string, dedupe_ttl: ?int}>, toasts: array{transport: string, hub: string, topic_prefix: string, private: bool}, digest: array{enabled: bool, sender: ?string, from: ?string, template: string, text_template: string, preferences_route: ?string, unsubscribe: bool, unsubscriber: ?string, tracking_consent: ?string, at: string, weekday: string, limit: int}, retention: array{read_days: int, unread_days: int, purge_at: string}, schedule: array{enabled: bool, timezone: string}, remote: array{enabled: bool, receiver: ?string, origins: array<string, list<string>>}, web_push: array{enabled: bool, subject: ?string, public_key: string, private_key: string, ttl: int, push_services: list<string>, max_subscriptions: positive-int, worker: ?string, http_client: ?string, timeout: float}} $config
+     * @param array{store: string, connection: string, member_subject_type: string, preferences: string, recipient_directory: ?string, current_recipient: ?string, web_push_sender: ?string, message_bus: ?string, chat_services: array<array-key, string>, defaults: array{digest: string, quiet_hours?: array{start: string, end: string, timezone: string}, opt_outs: list<string>, locale: ?string}, delivery: array{single_server: bool, from: ?string, dedupe: array{enabled: bool, ttl: int, store: ?string, cache_pool: ?string, lock_factory: string}, rate_limiter: ?string}, types: array<string, array{channels: list<string>, broadcast: list<string>, collapse: bool, digest: bool, toast: bool, importance: string, title: ?string, body: ?string, delivery: string, dedupe_ttl: ?int}>, toasts: array{transport: string, hub: string, topic_prefix: string, private: bool}, digest: array{enabled: bool, sender: ?string, from: ?string, template: string, text_template: string, preferences_route: ?string, unsubscribe: bool, unsubscriber: ?string, tracking_consent: ?string, at: string, weekday: string, limit: int}, retention: array{read_days: int, unread_days: int, purge_at: string}, schedule: array{enabled: bool, timezone: string}, remote: array{enabled: bool, receiver: ?string, origins: array<string, list<string>>}, web_push: array{enabled: bool, subject: ?string, public_key: string, private_key: string, ttl: int, push_services: list<string>, max_subscriptions: positive-int, worker: ?string, http_client: ?string, timeout: float}} $config
      */
     public static function register(ContainerBuilder $container, array $config): void
     {
@@ -149,6 +160,7 @@ final class NotificationsServices
             $logger,
             self::delivery($container, $config),
             new Reference('event_dispatcher', ContainerInterface::NULL_ON_INVALID_REFERENCE),
+            new Reference(ChatMessages::class),
         ]);
         $container->register(SendNotificationHandler::class, SendNotificationHandler::class)
             ->setArguments([new Reference(NotificationDispatcher::class), new TaggedIteratorArgument(self::AUDIENCE_PROVIDER_TAG), $bus])
@@ -162,6 +174,29 @@ final class NotificationsServices
         self::retention($container, $config);
         self::centre($container, $config['toasts']);
         self::remote($container, $config['remote']);
+        self::privacy($container, $config);
+    }
+
+    /**
+     * The member's part of the access and erasure requests, over the stores the configuration turns on.
+     *
+     * @param array{store: string, member_subject_type: string, preferences: string, web_push: array{enabled: bool, ...}, ...} $config
+     */
+    private static function privacy(ContainerBuilder $container, array $config): void
+    {
+        if (!interface_exists(PersonalDataEraser::class)) {
+            return;
+        }
+
+        $container->register(NotificationsPrivacy::class, NotificationsPrivacy::class)
+            ->setArguments([
+                new Reference('memory' === $config['store'] ? InMemoryNotificationRepository::class : DbalNotificationRepository::class),
+                'dbal' === $config['preferences'] ? new Reference(DbalPreferences::class) : null,
+                $config['web_push']['enabled'] ? new Reference(PushSubscriptions::class) : null,
+                $config['member_subject_type'],
+            ])
+            ->addTag(self::PRIVACY_EXPORTER_TAG)
+            ->addTag(self::PRIVACY_ERASER_TAG);
     }
 
     /**
@@ -169,16 +204,18 @@ final class NotificationsServices
      * duplicates on phil/idempotency, the rate limit on a limiter of symfony/rate-limiter, and the circuit breakers of
      * phil/circuit-breaker when the application declares them.
      *
-     * @param array{delivery: array{single_server: bool, from: ?string, dedupe: array{enabled: bool, ttl: int, store: ?string, cache_pool: ?string, lock_factory: string}, rate_limiter: ?string}, ...} $config
+     * @param array{chat_services: array<array-key, string>, delivery: array{single_server: bool, from: ?string, dedupe: array{enabled: bool, ttl: int, store: ?string, cache_pool: ?string, lock_factory: string}, rate_limiter: ?string}, ...} $config
      *
      * @throws InvalidConfigurationException when the window or the limit is configured without its package
      */
     private static function delivery(ContainerBuilder $container, array $config): Reference
     {
         $delivery = $config['delivery'];
+        $container->register(ChatMessages::class, ChatMessages::class)->setArguments([$config['chat_services']]);
         $container->register(NotifierChannelSender::class, NotifierChannelSender::class)->setArguments([
             new Reference(NotificationsPass::TEXTER_TRANSPORTS, ContainerInterface::NULL_ON_INVALID_REFERENCE),
             new Reference(NotificationsPass::CHATTER_TRANSPORTS, ContainerInterface::NULL_ON_INVALID_REFERENCE),
+            new Reference(ChatMessages::class),
         ]);
 
         if (interface_exists(MailerTransport::class)) {
@@ -255,7 +292,7 @@ final class NotificationsServices
 
         if ('dbal' === $config['store'] || 'dbal' === $config['preferences']) {
             $container->register(NotificationSchemaListener::class, NotificationSchemaListener::class)
-                ->setArguments([$connection, 'dbal' === $config['preferences'], 'dbal' === $config['store'] && $config['web_push']['enabled']])
+                ->setArguments([$connection, 'dbal' === $config['preferences'], 'dbal' === $config['store'] && $config['web_push']['enabled'], 'dbal' === $config['store']])
                 ->addTag('doctrine.event_listener', ['event' => 'postGenerateSchema', 'connection' => $config['connection']]);
         }
 
@@ -348,7 +385,7 @@ final class NotificationsServices
      * The digests, their sender and their links: the page of preferences, and the signed link that stops a digest
      * with its endpoint when a `DigestUnsubscriber` records it.
      *
-     * @param array{preferences: string, defaults: array{digest: string, ...}, digest: array{enabled: bool, sender: ?string, from: ?string, template: string, text_template: string, preferences_route: ?string, unsubscribe: bool, unsubscriber: ?string, tracking_consent: ?string, at: string, weekday: string, limit: int}, ...} $config
+     * @param array{store: string, connection: string, preferences: string, defaults: array{digest: string, ...}, digest: array{enabled: bool, sender: ?string, from: ?string, template: string, text_template: string, preferences_route: ?string, unsubscribe: bool, unsubscriber: ?string, tracking_consent: ?string, at: string, weekday: string, limit: int}, ...} $config
      *
      * @throws LogicException when everyone gets a digest by default and nothing could record that one stops it
      */
@@ -360,7 +397,7 @@ final class NotificationsServices
             return;
         }
 
-        $unsubscriber = $digest['unsubscribe'] ? $digest['unsubscriber'] ?? ('dbal' === $config['preferences'] ? DbalPreferences::class : null) : null;
+        $unsubscriber = $digest['unsubscribe'] ? $digest['unsubscriber'] ?? ('dbal' === $config['preferences'] ? KnownRecipientUnsubscriber::class : null) : null;
 
         if ($digest['unsubscribe'] && null === $unsubscriber && 'config' === $config['preferences'] && DigestFrequency::Never->value !== $config['defaults']['digest']) {
             throw new LogicException('Every recipient gets a digest by default, and the "config" preferences cannot record that one stops it: use the "dbal" preferences, name a DigestUnsubscriber in "digest.unsubscriber", or set "digest.unsubscribe" to false.');
@@ -381,6 +418,11 @@ final class NotificationsServices
         }
 
         if (null !== $unsubscriber) {
+            if (KnownRecipientUnsubscriber::class === $unsubscriber) {
+                $container->register(KnownRecipientUnsubscriber::class, KnownRecipientUnsubscriber::class)
+                    ->setArguments([new Reference(DbalPreferences::class), new Reference(RecipientDirectory::class)]);
+            }
+
             $container->setAlias(DigestUnsubscriber::class, $unsubscriber)->setPublic(true);
             $container->register(DigestUnsubscribeController::class, DigestUnsubscribeController::class)
                 ->setArguments([
@@ -409,15 +451,27 @@ final class NotificationsServices
         }
 
         $container->setAlias(DigestSender::class, $digest['sender'] ?? MailerDigestSender::class);
+        $runs = null;
+
+        // The memory store loses the notifications of the days without a digest: nothing to take up.
+        if ('dbal' === $config['store']) {
+            $container->register(DbalDigestRuns::class, DbalDigestRuns::class)
+                ->setArguments([new Reference('doctrine.dbal.'.$config['connection'].'_connection')]);
+            $container->setAlias(DigestRuns::class, DbalDigestRuns::class);
+            $runs = new Reference(DigestRuns::class);
+        }
+
         $container->register(Digests::class, Digests::class)->setArguments([
             new Reference(NotificationRepository::class),
             new Reference(NotificationPreferences::class),
+            new Reference(NotificationTypes::class),
             new Reference(RecipientDirectory::class),
             new Reference(NotificationRenderer::class),
             new Reference(DigestSender::class),
             new Reference('clock'),
             $digest['limit'],
             $bus,
+            $runs,
         ])->setPublic(true);
         $container->register(DigestHandler::class, DigestHandler::class)
             ->setArguments([new Reference(Digests::class)])

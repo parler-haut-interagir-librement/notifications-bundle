@@ -5,12 +5,15 @@ declare(strict_types=1);
 namespace Phil\NotificationsBundle\Tests\Unit;
 
 use InvalidArgumentException;
+use Phil\NotificationsBundle\Application\ChatMessages;
 use Phil\NotificationsBundle\Application\CheckedCurrentRecipient;
 use Phil\NotificationsBundle\Application\Contract\AudienceProvider;
 use Phil\NotificationsBundle\Application\Contract\CurrentRecipient;
+use Phil\NotificationsBundle\Application\Contract\DigestRuns;
 use Phil\NotificationsBundle\Application\Contract\DigestSender;
 use Phil\NotificationsBundle\Application\Contract\DigestUnsubscriber;
 use Phil\NotificationsBundle\Application\Contract\NotificationPreferences;
+use Phil\NotificationsBundle\Application\Contract\PushSubscriptions;
 use Phil\NotificationsBundle\Application\Contract\RecipientDirectory;
 use Phil\NotificationsBundle\Application\Contract\RemoteNotificationReceiver;
 use Phil\NotificationsBundle\Application\Contract\SubjectResolver;
@@ -40,8 +43,10 @@ use Phil\NotificationsBundle\Domain\Contract\NotificationRepository;
 use Phil\NotificationsBundle\Infrastructure\Console\PurgeCommand;
 use Phil\NotificationsBundle\Infrastructure\DependencyInjection\NotificationsPass;
 use Phil\NotificationsBundle\Infrastructure\DependencyInjection\NotificationsServices;
+use Phil\NotificationsBundle\Infrastructure\Doctrine\DbalDigestRuns;
 use Phil\NotificationsBundle\Infrastructure\Doctrine\DbalNotificationRepository;
 use Phil\NotificationsBundle\Infrastructure\Doctrine\DbalPreferences;
+use Phil\NotificationsBundle\Infrastructure\Doctrine\KnownRecipientUnsubscriber;
 use Phil\NotificationsBundle\Infrastructure\Doctrine\NotificationSchemaListener;
 use Phil\NotificationsBundle\Infrastructure\Http\CentreController;
 use Phil\NotificationsBundle\Infrastructure\Http\CentreRequest;
@@ -54,6 +59,7 @@ use Phil\NotificationsBundle\Infrastructure\Memory\InMemoryNotificationRepositor
 use Phil\NotificationsBundle\Infrastructure\Mercure\MercureToasts;
 use Phil\NotificationsBundle\Infrastructure\Notifier\EmptyRecipientDirectory;
 use Phil\NotificationsBundle\Infrastructure\Notifier\PlainTranslator;
+use Phil\NotificationsBundle\Infrastructure\Privacy\NotificationsPrivacy;
 use Phil\NotificationsBundle\Infrastructure\Remote\RemoteNotificationController;
 use Phil\NotificationsBundle\Infrastructure\Scheduler\NotificationSchedule;
 use Phil\NotificationsBundle\Infrastructure\Security\NoCurrentRecipient;
@@ -119,7 +125,7 @@ final class PhilNotificationsBundleTest extends TestCase
         self::assertFalse($container->hasDefinition(DbalPreferences::class));
 
         $listener = $container->getDefinition(NotificationSchemaListener::class);
-        self::assertEquals([new Reference('doctrine.dbal.default_connection'), false, false], $listener->getArguments());
+        self::assertEquals([new Reference('doctrine.dbal.default_connection'), false, false, true], $listener->getArguments());
         self::assertSame([['event' => 'postGenerateSchema', 'connection' => 'default']], $listener->getTag('doctrine.event_listener'));
 
         $defaults = $container->getDefinition(ConfiguredPreferences::class)->getArgument(0);
@@ -159,7 +165,9 @@ final class PhilNotificationsBundleTest extends TestCase
             $logger,
             new Reference(DeliveryPolicy::class),
             new Reference('event_dispatcher', ContainerInterface::NULL_ON_INVALID_REFERENCE),
+            new Reference(ChatMessages::class),
         ], $container->getDefinition(NotificationDispatcher::class)->getArguments());
+        self::assertSame([[]], $container->getDefinition(ChatMessages::class)->getArguments());
 
         $handler = $container->getDefinition(SendNotificationHandler::class);
         self::assertEquals([new Reference(NotificationDispatcher::class), new TaggedIteratorArgument(NotificationsServices::AUDIENCE_PROVIDER_TAG), $bus], $handler->getArguments());
@@ -172,6 +180,16 @@ final class PhilNotificationsBundleTest extends TestCase
         $autoconfigured = $container->getAutoconfiguredInstanceof();
         self::assertSame([NotificationsServices::SUBJECT_RESOLVER_TAG => [[]]], $autoconfigured[SubjectResolver::class]->getTags());
         self::assertSame([NotificationsServices::AUDIENCE_PROVIDER_TAG => [[]]], $autoconfigured[AudienceProvider::class]->getTags());
+    }
+
+    public function testThePrivacyPartReadsTheStoresTurnedOn(): void
+    {
+        $privacy = $this->load([])->getDefinition(NotificationsPrivacy::class);
+        self::assertEquals([new Reference(DbalNotificationRepository::class), null, null, 'member'], $privacy->getArguments());
+        self::assertSame(['phil_privacy.exporter' => [[]], 'phil_privacy.eraser' => [[]]], $privacy->getTags());
+
+        $privacy = $this->load([['store' => 'memory', 'member_subject_type' => 'user', 'preferences' => 'dbal', 'web_push' => ['enabled' => true, 'subject' => 'mailto:ops@example.com']]])->getDefinition(NotificationsPrivacy::class);
+        self::assertEquals([new Reference(InMemoryNotificationRepository::class), new Reference(DbalPreferences::class), new Reference(PushSubscriptions::class), 'user'], $privacy->getArguments());
     }
 
     public function testTheApplicationsServices(): void
@@ -207,8 +225,10 @@ final class PhilNotificationsBundleTest extends TestCase
         self::assertSame([], $container->getDefinition(NullToasts::class)->getArguments());
         self::assertSame('app.digests', (string) $container->getAlias(DigestSender::class));
         self::assertFalse($container->hasDefinition(MailerDigestSender::class));
-        self::assertSame(20, $container->getDefinition(Digests::class)->getArgument(6));
-        self::assertNull($container->getDefinition(Digests::class)->getArgument(7));
+        self::assertSame(20, $container->getDefinition(Digests::class)->getArgument(7));
+        self::assertNull($container->getDefinition(Digests::class)->getArgument(8));
+        self::assertNull($container->getDefinition(Digests::class)->getArgument(9));
+        self::assertFalse($container->hasAlias(DigestRuns::class));
     }
 
     public function testTheDbalPreferencesWithTheirDefaults(): void
@@ -228,7 +248,7 @@ final class PhilNotificationsBundleTest extends TestCase
         self::assertSame(['22:00', '07:00', 'America/Toronto'], $quiet->getArguments());
 
         $listener = $container->getDefinition(NotificationSchemaListener::class);
-        self::assertEquals([new Reference('doctrine.dbal.other_connection'), true, false], $listener->getArguments());
+        self::assertEquals([new Reference('doctrine.dbal.other_connection'), true, false, false], $listener->getArguments());
         self::assertSame([['event' => 'postGenerateSchema', 'connection' => 'other']], $listener->getTag('doctrine.event_listener'));
     }
 
@@ -249,7 +269,8 @@ final class PhilNotificationsBundleTest extends TestCase
         $container = $this->load([['preferences' => 'dbal', 'digest' => ['text_template' => 'mine.txt.twig', 'preferences_route' => 'app_settings']]]);
         $logger = new Reference('logger', ContainerInterface::NULL_ON_INVALID_REFERENCE);
 
-        self::assertSame(DbalPreferences::class, (string) $container->getAlias(DigestUnsubscriber::class));
+        self::assertSame(KnownRecipientUnsubscriber::class, (string) $container->getAlias(DigestUnsubscriber::class));
+        self::assertEquals([new Reference(DbalPreferences::class), new Reference(RecipientDirectory::class)], $container->getDefinition(KnownRecipientUnsubscriber::class)->getArguments());
         self::assertTrue($container->getAlias(DigestUnsubscriber::class)->isPublic());
         $links = $container->getDefinition(DigestLinks::class);
         self::assertTrue($links->isPublic());
@@ -311,13 +332,17 @@ final class PhilNotificationsBundleTest extends TestCase
         self::assertEquals([
             new Reference(NotificationRepository::class),
             new Reference(NotificationPreferences::class),
+            new Reference(NotificationTypes::class),
             new Reference(RecipientDirectory::class),
             new Reference(NotificationRenderer::class),
             new Reference(DigestSender::class),
             new Reference('clock'),
             50,
             new Reference('messenger.default_bus', ContainerInterface::NULL_ON_INVALID_REFERENCE),
+            new Reference(DigestRuns::class),
         ], $digests->getArguments());
+        self::assertSame(DbalDigestRuns::class, (string) $container->getAlias(DigestRuns::class));
+        self::assertEquals([new Reference('doctrine.dbal.default_connection')], $container->getDefinition(DbalDigestRuns::class)->getArguments());
         $handler = $container->getDefinition(DigestHandler::class);
         self::assertEquals([new Reference(Digests::class)], $handler->getArguments());
         self::assertSame([['handles' => SendDigests::class, 'method' => 'sweep'], ['handles' => SendDigest::class, 'method' => 'send']], $handler->getTag('messenger.message_handler'));
@@ -380,6 +405,15 @@ final class PhilNotificationsBundleTest extends TestCase
         }
     }
 
+    public function testTheServicesOfTheChatterTransports(): void
+    {
+        $container = $this->load([['chat_services' => ['the-team' => 'slack', 'slack' => 'other', 'news' => 'discord']]]);
+        self::assertSame([['the-team' => 'slack', 'slack' => 'other', 'news' => 'discord']], $container->getDefinition(ChatMessages::class)->getArguments());
+
+        $this->expectException(InvalidConfigurationException::class);
+        $this->load([['chat_services' => ['team' => 'teams']]]);
+    }
+
     public function testTheRemoteReceiving(): void
     {
         $container = $this->load([['remote' => ['origins' => ['events' => ['whpk_events'], 'shop' => ['whsec_shop', 'whsec_next']]]]]);
@@ -417,8 +451,8 @@ final class PhilNotificationsBundleTest extends TestCase
     public function testTheBoundsOfTheConfiguration(): void
     {
         $container = $this->load([['store' => 'dbal', 'digest' => ['weekday' => 'monday', 'limit' => 1], 'retention' => ['read_days' => 1, 'unread_days' => 1]]]);
-        self::assertSame(1, $container->getDefinition(Digests::class)->getArgument(6));
-        self::assertSame(500, $this->load([['digest' => ['limit' => 500]]])->getDefinition(Digests::class)->getArgument(6));
+        self::assertSame(1, $container->getDefinition(Digests::class)->getArgument(7));
+        self::assertSame(500, $this->load([['digest' => ['limit' => 500]]])->getDefinition(Digests::class)->getArgument(7));
 
         foreach ([['digest' => ['limit' => 0]], ['digest' => ['limit' => 501]], ['retention' => ['read_days' => 0]], ['retention' => ['unread_days' => 0]]] as $config) {
             try {

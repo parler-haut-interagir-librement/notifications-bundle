@@ -1,4 +1,4 @@
-<!-- phil-dev source-sha256=f33441264f13e77837e2d6a883f423638c0531ec90f00d9272f15aaa784324be -->
+<!-- phil-dev source-sha256=5f9565e4ae9042a9e94057b5bb8a423cd856118ff9ff93f1a1dd1b45dac46c57 -->
 # Préférences
 
 `RecipientSettings` est ce qu'a choisi un destinataire :
@@ -7,7 +7,7 @@
 |---|---|
 | `digest` | `never` (un courriel à l'arrivée de chaque notification), `daily` ou `weekly` |
 | `quietHours` | `QuietHours::of('22:00', '07:00', 'America/Toronto')`, ou aucune |
-| `optOuts` | `type:channel` ou `*:channel` |
+| `optOuts` | `type:channel` ou `*:channel` ; avec `email`, le résumé les laisse de côté aussi |
 | `locale` | La locale dans laquelle ses notifications sont rédigées ; la courante quand elle vaut null |
 
 ## Où elles sont gardées
@@ -24,6 +24,18 @@ Avec `dbal`, l'application enregistre le choix d'un destinataire depuis sa propr
 $preferences->save($member->id, new RecipientSettings(DigestFrequency::Weekly, optOuts: ['*:web_push'], locale: 'fr'));
 $preferences->forget($member->id);
 ```
+
+`save()` remplace tous les réglages. Relisez `chosenBy()`, ou `settingsFor()`, juste avant et ne changez que ce que le
+formulaire montre : des réglages lus à l'affichage du formulaire réactiveraient un résumé que son lien a arrêté
+entre-temps.
+
+```php
+$current = $preferences->settingsFor($member->id);
+$preferences->save($member->id, new RecipientSettings($current->digest, $current->quietHours, $optOuts, $current->locale));
+```
+
+`forget()` efface tout ce que le destinataire a choisi : son résumé, mais aussi les canaux qu'il a refusés, ses heures
+de silence et sa locale. Les valeurs par défaut s'appliquent de nouveau.
 
 ## Le port
 

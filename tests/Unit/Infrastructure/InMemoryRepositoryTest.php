@@ -6,6 +6,7 @@ namespace Phil\NotificationsBundle\Tests\Unit\Infrastructure;
 
 use DateTimeImmutable;
 use Override;
+use Phil\NotificationsBundle\Domain\Contract\MemberNotifications;
 use Phil\NotificationsBundle\Domain\Contract\NotificationRepository;
 use Phil\NotificationsBundle\Infrastructure\Memory\InMemoryNotificationRepository;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -17,7 +18,7 @@ final class InMemoryRepositoryTest extends RepositoryTestCase
     {
         $repository = new InMemoryNotificationRepository();
         $repository->record($this->notification('a', '42', '2026-11-08 10:00:00'), false);
-        $repository->markDigested('42', ['a'], new DateTimeImmutable());
+        $repository->markDigested('42', $this->read('a'), new DateTimeImmutable());
         $repository->reset();
 
         self::assertSame(0, $repository->unreadCount('42'));
@@ -26,7 +27,7 @@ final class InMemoryRepositoryTest extends RepositoryTestCase
     }
 
     #[Override]
-    protected function repository(): NotificationRepository
+    protected function repository(): MemberNotifications&NotificationRepository
     {
         return new InMemoryNotificationRepository();
     }
