@@ -1,4 +1,4 @@
-<!-- phil-dev source-sha256=6e4e77bcfb7f215efabe2118b35f3d3c57d7522af49f92189c370333b18a61e9 -->
+<!-- phil-dev source-sha256=2e3f27261b97417b0e9bf1acd9f0746efffdc88089416f1463e02f14a23bcf5d -->
 # Journal des modifications
 
 [English](CHANGELOG.md)
@@ -6,6 +6,41 @@
 Tous les changements notables de `phil/notifications-bundle` sont consignés dans ce fichier.
 
 Les mises à jour suivent les principes de [Keep a CHANGELOG](https://keepachangelog.com/).
+
+## 0.9.0-alpha - 2026-12-29
+
+Voir [Mise à niveau depuis 0.8](doc/fr/installation.md#mise-à-niveau-depuis-08).
+
+### Ajouté
+
+- `ChannelConsent`, à qui il est demandé avant chaque texto si le destinataire les accepte encore, et `delivery.consent`,
+  qui nomme celui de l'application.
+
+### Corrigé
+
+- La réponse à une modification, en JSON ou par une redirection selon `Accept`, porte `Vary: Accept`, pour qu'un cache
+  garde les deux formes à part.
+- Un service de poussée qui refuse un message pour de bon (`400`, `401`, `403`, `413`) est noté `rejected`, et Messenger ne
+  réessaie plus. Une signature VAPID refusée est journalisée comme une erreur.
+- Un résumé qui ne peut pas partir faute d'adresse courriel ne marque plus ses notifications comme envoyées.
+- Une notification dont le corps est « 0 » l'affiche, dans le centre, le message éphémère et le résumé.
+
+### Modifié
+
+- **Rupture** : `DigestSender::send()` dit si le résumé est parti.
+- **Rupture** : `ChannelOutcome` et `SkipReason` gagnent `Rejected`.
+- Les dépendances de développement nomment `phil/phone`, que les essais emploient.
+
+### Sécurité
+
+- Une personne qui a répondu ARRÊT à `phil/sms-bundle` ne reçoit plus les textos du canal `sms`, dans les deux modes de
+  livraison : les notifications continuaient de lui être envoyées. Le canal est sauté comme `opted_out`. Un numéro
+  illisible, comme un numéro sans indicatif de pays quand `phil_sms.default_region` n'est pas réglé, ne reçoit pas de
+  texto, et le journal le dit sans le numéro. Voir
+  [Le consentement aux textos](doc/fr/channels.md#le-consentement-aux-textos).
+- [Mercure](doc/fr/installation.md#mercure) demande un hub Mercure 1.1.10 ou plus récent, ou FrankenPHP 1.14.3 ou plus
+  récent pour son hub intégré : sur Mercure 1.1.7 à 1.1.9, un seul abonné peut ralentir toute la publication du hub
+  (GHSA-rfxm-m5vr-5j49, haute), ce qu'aucune version du bundle ni de ses dépendances ne ferme.
 
 ## 0.8.0-alpha - 2026-12-26
 

@@ -68,6 +68,16 @@ migration that brings the columns above to `utf8mb4_bin`; run it with `doctrine:
 makes values more distinct, so no existing row breaks a key. Rows that a case-insensitive collation had already merged
 stay merged; values written from the migration on are kept apart. On PostgreSQL and SQLite the diff is empty.
 
+## Upgrading from 0.8
+
+- With `phil/sms-bundle`, a member who answered STOP gets no more texts from the notifications. When your directory gives
+  numbers without their country code, set `phil_sms.default_region`: without it, these numbers get no text at all. See
+  [Consent to the texts](channels.md#consent-to-the-texts).
+- `DigestSender::send()` returns whether the digest left: a sender of the application's returns `true` once it sent it.
+- `ChannelOutcome` and `SkipReason` gain `Rejected`, for a refusal that trying again would not change: a `match` of yours
+  over their cases takes one more.
+- A template of yours that replaces one of the bundle's tests a body with `is not empty`, or a body "0" stays hidden.
+
 ## Upgrading from 0.7
 
 - With `phil/privacy-bundle`, remove your own exporter and eraser of notifications, which `NotificationsPrivacy`
@@ -190,11 +200,12 @@ With MercureBundle registered, toasts are pushed to each recipient's private top
 The application authorizes each recipient to subscribe to their own topic, through the authorization cookie of
 MercureBundle; see [Notification centre](centre.md).
 
-The hub is a Mercure hub 1.1.7 or later, the release that fixes thirteen flaws of the hub, five of them high, or
-FrankenPHP 1.14.2 or later for its built-in hub, the `mercure` directive of its Caddyfile: that release embeds Mercure
-1.1.9 and fixes thirteen flaws of FrankenPHP, one of them high. The flaws are in the hub and in FrankenPHP, so no
-release of symfony/mercure or of MercureBundle closes them; an image built on a floating tag such as
-`dunglas/frankenphp:1` takes the fixes when it is built again with `--pull`.
+The hub is a Mercure hub 1.1.10 or later, or FrankenPHP 1.14.3 or later for its built-in hub, the `mercure` directive of
+its Caddyfile: that release embeds Mercure 1.1.10. On Mercure 1.1.7 to 1.1.9, one subscriber can stall publishing for
+the whole hub with a crafted URL Pattern (GHSA-rfxm-m5vr-5j49, high), without a token when the hub accepts anonymous
+subscribers; earlier versions have flaws of their own. The flaws are in the hub and in FrankenPHP, so no release of
+symfony/mercure or of MercureBundle closes them; an image built on a floating tag such as `dunglas/frankenphp:1` takes
+the fixes when it is built again with `--pull`.
 
 ## The controller and the stylesheet
 

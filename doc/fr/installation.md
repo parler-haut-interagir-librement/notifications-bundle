@@ -1,4 +1,4 @@
-<!-- phil-dev source-sha256=2fe017f094b35b07cb4d3cda6b354b32d5790032265720d62d65b2ab8faf94f3 -->
+<!-- phil-dev source-sha256=c62df14f5bd8b3fc9c98e55e6238f114ea403a51ba0401248950862fd2382eb3 -->
 # Installation
 
 ## Prérequis
@@ -70,6 +70,17 @@ Les tables d'une installation 0.1 sur MySQL ou MariaDB gardaient la collation de
 `doctrine:migrations:migrate`. Le changement ne fait que distinguer davantage les valeurs : aucune ligne existante ne
 brise une clé. Les lignes qu'une collation insensible à la casse avait déjà fusionnées restent fusionnées ; les valeurs
 écrites à partir de la migration sont gardées distinctes. Sur PostgreSQL et SQLite, le diff est vide.
+
+## Mise à niveau depuis 0.8
+
+- Avec `phil/sms-bundle`, un membre qui a répondu ARRÊT ne reçoit plus les textos des notifications. Quand votre annuaire
+  donne des numéros sans leur indicatif de pays, réglez `phil_sms.default_region` : sans lui, ces numéros ne reçoivent
+  plus aucun texto. Voir [Le consentement aux textos](channels.md#le-consentement-aux-textos).
+- `DigestSender::send()` dit si le résumé est parti : un expéditeur propre à l'application retourne `true` une fois qu'il
+  l'a envoyé.
+- `ChannelOutcome` et `SkipReason` gagnent `Rejected`, pour un refus que réessayer ne changerait pas : un `match` à vous
+  sur leurs cas en prend un de plus.
+- Un gabarit à vous qui en remplace un du bundle teste un corps par `is not empty`, sinon un corps « 0 » reste caché.
 
 ## Mise à niveau depuis 0.7
 
@@ -199,11 +210,12 @@ Avec MercureBundle enregistré, les messages éphémères sont poussés vers le 
 `urn:phil:notifications:<id>`. L'application autorise chaque destinataire à s'abonner à son propre sujet, par le témoin
 d'autorisation de MercureBundle ; voir [Centre de notifications](centre.md).
 
-Le hub est un hub Mercure 1.1.7 ou plus récent, la version qui corrige treize failles du hub, dont cinq hautes, ou
-FrankenPHP 1.14.2 ou plus récent pour son hub intégré, la directive `mercure` de son Caddyfile : cette version embarque
-Mercure 1.1.9 et corrige treize failles de FrankenPHP, dont une haute. Les failles sont dans le hub et dans FrankenPHP,
-donc aucune version de symfony/mercure ni de MercureBundle ne les ferme ; une image construite sur une étiquette
-flottante comme `dunglas/frankenphp:1` prend les correctifs lorsqu'elle est reconstruite avec `--pull`.
+Le hub est un hub Mercure 1.1.10 ou plus récent, ou FrankenPHP 1.14.3 ou plus récent pour son hub intégré, la directive
+`mercure` de son Caddyfile : cette version embarque Mercure 1.1.10. Sur Mercure 1.1.7 à 1.1.9, un seul abonné peut
+ralentir toute la publication du hub par un *URL Pattern* forgé (GHSA-rfxm-m5vr-5j49, haute), sans jeton quand le hub
+accepte les abonnés anonymes ; les versions antérieures ont leurs propres failles. Les failles sont dans le hub et dans
+FrankenPHP, donc aucune version de symfony/mercure ni de MercureBundle ne les ferme ; une image construite sur une
+étiquette flottante comme `dunglas/frankenphp:1` prend les correctifs lorsqu'elle est reconstruite avec `--pull`.
 
 ## Le contrôleur et la feuille de style
 
