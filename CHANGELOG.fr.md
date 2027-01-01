@@ -1,4 +1,4 @@
-<!-- phil-dev source-sha256=2e3f27261b97417b0e9bf1acd9f0746efffdc88089416f1463e02f14a23bcf5d -->
+<!-- phil-dev source-sha256=f3598496db5239f27182b865185a75813224e65383c7b7dd4669ccb83c9f07c4 -->
 # Journal des modifications
 
 [English](CHANGELOG.md)
@@ -6,6 +6,40 @@
 Tous les changements notables de `phil/notifications-bundle` sont consignés dans ce fichier.
 
 Les mises à jour suivent les principes de [Keep a CHANGELOG](https://keepachangelog.com/).
+
+## 0.10.0-alpha - 2027-01-01
+
+### Ajouté
+
+- `DeliveryGuard` : un service de l'application ou d'un bundle dit si une notification en file tient encore à sa
+  livraison. Une notification refusée finit en `DeliveryStatus::Withdrawn`, sans que rien soit gardé ni envoyé ; un
+  `match` sur les statuts doit prévoir ce cas.
+- `NotificationRepository::delete()` retire pour de bon une notification d'un destinataire et dit si elle était là : pour
+  une application dont le centre laisse ses membres jeter une notification. Un stockage de l'application l'ajoute.
+
+### Sécurité
+
+- Refuse `phil/standard-webhooks-bundle` avant la 0.9.0-alpha, sa dernière version de sécurité, quand il est installé ;
+  les versions d'avant ne sont plus acceptées.
+
+### Modifié
+
+- Chaque bouton du centre est décrit par le titre de sa notification : un lecteur d'écran qui va de bouton en bouton dit
+  maintenant laquelle il archive ou marque comme lue.
+- Les dépendances de développement acceptent `phil/sms-bundle` 0.4, la version mineure qu'ouvre sa branche principale,
+  ainsi que 0.3.
+
+### Corrigé
+
+- Un avis poussé dont l'adresse est trop longue garde son titre et son texte, et laisse l'adresse de côté : les deux
+  textes étaient vidés, et le navigateur montrait un avis sans un mot.
+- Un résumé dont le lien de désabonnement est en HTTP n'annonce plus la désinscription en un clic de la RFC 8058, qui
+  demande HTTPS : derrière une redirection vers HTTPS, le bouton du client de courriel recevait un `403`. Un
+  avertissement nomme le réglage à corriger, `framework.router.default_uri`.
+- Une notification regroupée en retard, par un *worker* plus lent qu'un autre, ne fait plus reculer la date, l'acteur et
+  les données du groupe : le groupe pouvait manquer le résumé suivant. Elle compte toujours pour une de plus.
+- Le centre de notifications nomme le fuseau à côté de chaque heure : la nuit où l'heure recule, deux avis à une heure
+  d'écart se lisaient pareil. Une copie de `_list.html.twig` prend `date('Y-m-d H:i T')`.
 
 ## 0.9.0-alpha - 2026-12-29
 

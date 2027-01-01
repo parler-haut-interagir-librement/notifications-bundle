@@ -78,6 +78,24 @@ abstract class RepositoryTestCase extends TestCase
         self::assertNull($repository->find('43', 'other-recipient')->actor);
     }
 
+    /**
+     * Two workers cross: the notification of 10:30 is recorded after the one of 11:00.
+     */
+    public function testANotificationCollapsedLateCountsWithoutTakingTheGroupBackInTime(): void
+    {
+        $repository = $this->repository();
+        $repository->record($this->notification('n1', '42', '2026-11-08 10:00:00', data: ['event' => 1]), true);
+        $repository->record($this->notification('n3', '42', '2026-11-08 11:00:00', actor: '18', data: ['event' => 3]), true);
+
+        $kept = $repository->record($this->notification('n2', '42', '2026-11-08 10:30:00', data: ['event' => 2]), true);
+
+        self::assertSame([3, '18', ['event' => 3], '2026-11-08 11:00:00'], [$kept->count, $kept->actor, $kept->data->values, $kept->updatedAt->format('Y-m-d H:i:s')]);
+        self::assertSame(['n1'], $this->ids($repository->undigested('42', new DateTimeImmutable('2026-11-08 10:45:00 UTC'), 10)));
+
+        $same = $repository->record($this->notification('n4', '42', '2026-11-08 11:00:00', data: ['event' => 4]), true);
+        self::assertSame([4, null, ['event' => 4]], [$same->count, $same->actor, $same->data->values], 'At the same moment, the last one recorded.');
+    }
+
     public function testAReadNotificationDoesNotCollapse(): void
     {
         $repository = $this->repository();
@@ -193,6 +211,45 @@ abstract class RepositoryTestCase extends TestCase
         self::assertFalse($repository->archive('42', 'missing'));
         self::assertSame(NotificationState::Archived, $repository->find('42', 'a')?->state);
         self::assertSame(0, $repository->unreadCount('42'));
+    }
+
+    public function testANotificationIsDeletedByItsRecipientOnly(): void
+    {
+        $repository = $this->repository();
+        $at = new DateTimeImmutable('2026-11-08 12:00:00');
+
+        foreach (['unread', 'read', 'archived', 'kept'] as $id) {
+            $repository->record($this->notification($id, '42', '2026-11-08 10:00:00'), false);
+        }
+
+        $repository->markRead('42', 'read', $at);
+        $repository->archive('42', 'archived');
+
+        self::assertFalse($repository->delete('43', 'unread'));
+        self::assertNotNull($repository->find('42', 'unread'));
+        self::assertFalse($repository->delete('42', 'missing'));
+
+        foreach (['unread', 'read', 'archived'] as $id) {
+            self::assertTrue($repository->delete('42', $id));
+            self::assertNull($repository->find('42', $id));
+            self::assertFalse($repository->delete('42', $id));
+        }
+
+        self::assertSame(1, $repository->unreadCount('42'));
+        self::assertSame(1, $repository->undigestedCount('42', new DateTimeImmutable('2026-11-08 00:00:00')));
+        self::assertNotNull($repository->find('42', 'kept'));
+    }
+
+    public function testADeletedNotificationLeavesNoDigestMark(): void
+    {
+        $repository = $this->repository();
+        $since = new DateTimeImmutable('2026-11-08 00:00:00');
+        $repository->record($this->notification('a', '42', '2026-11-08 10:00:00'), false);
+        $repository->markDigested('42', $repository->undigested('42', $since, 5), $since);
+        $repository->delete('42', 'a');
+        $repository->record($this->notification('a', '42', '2026-11-08 11:00:00'), false);
+
+        self::assertSame(1, $repository->undigestedCount('42', $since));
     }
 
     public function testTheDigestTakesTheUnreadOfTheWindowOldestFirst(): void

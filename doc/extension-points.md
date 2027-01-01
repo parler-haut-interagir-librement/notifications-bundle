@@ -67,6 +67,19 @@ recipient agreed that the digests sent to them be followed; without one, no open
 | `opens(string $recipient): bool` | Whether the opens may be counted |
 | `clicks(string $recipient): bool` | Whether the clicks may be followed |
 
+### `DeliveryGuard`
+
+`Phil\NotificationsBundle\Application\Contract\DeliveryGuard` — autoconfigured, tag `phil_notifications.delivery_guard`.
+A queued notification may no longer be true when a worker delivers it: the person was erased, the task it calls for was
+done. Each guard that knows the type is asked before anything is kept or sent, and one refusal ends the delivery as
+`withdrawn`; see [Delivery](delivery.md#the-result). An exception goes up, for Messenger to try again: nothing is sent in
+doubt.
+
+| Method | Contract |
+|---|---|
+| `supports(string $type): bool` | Whether it answers for the notifications of that type |
+| `holds(SendNotification $message, string $recipient): bool` | Whether the notification is still true for the recipient, read from the store rather than from the message |
+
 ## Ports with shipped adapters
 
 ### `ChannelConsent`
@@ -199,10 +212,11 @@ recipient, the latest; an application points the alias at its own store.
 `Phil\NotificationsBundle\Domain\Contract\NotificationRepository` (`store`) — `DbalNotificationRepository` or
 `InMemoryNotificationRepository`. Every read and change of a centre names its recipient; `record()` collapses into a
 similar unread notification when asked — the same type and subject, from the same site —, and the digest and purge
-methods work a page at a time. `markDigested()` takes the notifications `undigested()` gave, marks only those no digest
-holds yet and that did not change since, and returns their identifiers, so that two digests built at once share none;
-`unmarkDigested()` gives back those of a digest that was not sent. `undigested()` keeps the types it is given, and
-`undigestedCount()` counts them without a limit.
+methods work a page at a time. `delete()` removes one notification for good, whatever its state; the bundle has no route
+for it, so the application's own action calls it. `markDigested()` takes the notifications `undigested()` gave, marks
+only those no digest holds yet and that did not change since, and returns their identifiers, so that two digests built
+at once share none; `unmarkDigested()` gives back those of a digest that was not sent. `undigested()` keeps the types it
+is given, and `undigestedCount()` counts them without a limit.
 
 ### `DigestRuns`
 

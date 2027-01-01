@@ -1,4 +1,4 @@
-<!-- phil-dev source-sha256=ba871c1fe5600e617e77ccff7b819a329d774cea762e6ccf06914bdf097bff22 -->
+<!-- phil-dev source-sha256=064a1fb7335910c797120dc7908e980a6201ac66525b63fd0bfcc67182063b3f -->
 # Résumé et conservation
 
 ## Les résumés
@@ -85,7 +85,9 @@ l'application, désigne le destinataire par son identifiant et expire après un 
 La route vient de `digest_routes.php`, importé hors du pare-feu de connexion
 ([Installation](installation.md#les-routes)). Les liens sont écrits dans un *worker*, où le routeur ne connaît aucune
 requête : `framework.router.default_uri` donne leur schéma et leur hôte. Sans la route, un résumé part sans son lien
-signé et une erreur est journalisée. `digest.unsubscribe: false` désactive le lien. Avec les préférences `config` et un
+signé et une erreur est journalisée. Avec une adresse en HTTP, le résumé garde son lien et `List-Unsubscribe`, mais pas
+`List-Unsubscribe-Post`, et un avertissement est journalisé : la RFC 8058 demande HTTPS, et un site qui redirige vers
+HTTPS refuse un lien signé pour HTTP. `digest.unsubscribe: false` désactive le lien. Avec les préférences `config` et un
 résumé autre que `never` par défaut, le conteneur refuse de se construire à moins que `digest.unsubscriber` nomme un
 service ou que le lien soit désactivé : personne ne pourrait arrêter un résumé envoyé à tout le monde.
 
@@ -159,6 +161,9 @@ nouveau après un échec atteint quand même le *handler* une deuxième fois.
 
 ## La conservation
 
-`Retention::purge()` supprime les notifications lues et archivées modifiées pour la dernière fois il y a plus de
-`retention.read_days` jours, et les non lues il y a plus de `retention.unread_days` jours, mille à la fois, jusqu'à cent
-mille par exécution. `bin/console phil:notifications:purge` l'exécute sur-le-champ.
+`Retention::purge()` supprime les notifications lues et archivées datées d'il y a plus de `retention.read_days` jours,
+et les non lues d'il y a plus de `retention.unread_days` jours, mille à la fois, jusqu'à cent mille par exécution.
+`bin/console phil:notifications:purge` l'exécute sur-le-champ.
+
+La date qui compte est celle de la notification, ou de la dernière qui s'y est regroupée : la lire ou l'archiver ne la
+fait pas repartir. Lue à son 100e jour, elle est supprimée au passage suivant, avec `read_days: 90`.

@@ -6,6 +6,39 @@ All notable changes to `phil/notifications-bundle` will be documented in this fi
 
 Updates should follow the [Keep a CHANGELOG](https://keepachangelog.com/) principles.
 
+## 0.10.0-alpha - 2027-01-01
+
+### Added
+
+- `DeliveryGuard`: a service of the application or of a bundle says whether a queued notification still holds when it is
+  delivered. A refused one ends as `DeliveryStatus::Withdrawn`, with nothing kept nor sent; a `match` over the statuses
+  needs that case.
+- `NotificationRepository::delete()` removes one notification of a recipient for good and returns whether it was there:
+  for an application whose centre lets its members throw a notification away. A store of the application's adds it.
+
+### Security
+
+- Refuses `phil/standard-webhooks-bundle` before 0.9.0-alpha, its latest security release, when installed; earlier
+  versions are no longer accepted.
+
+### Changed
+
+- Each button of the centre is described by the title of its notification: a screen reader that goes from button to
+  button now says which one it archives or marks as read.
+- The development requirements accept `phil/sms-bundle` 0.4, the minor version its main branch opens, as well as 0.3.
+
+### Fixed
+
+- A push whose address is too long keeps its title and its body and leaves the address out: both texts were emptied, and
+  the browser showed a notification without a word.
+- A digest whose link to unsubscribe is in HTTP no longer announces the one-click unsubscription of RFC 8058, which asks
+  for HTTPS: behind a redirection to HTTPS, the button of the mail client got a `403`. A warning names the setting to
+  correct, `framework.router.default_uri`.
+- A notification collapsed late, by a worker slower than another, no longer takes the date, the actor and the data of
+  the group back in time: the group could miss the next digest. It still counts one more.
+- The notification centre names the time zone beside each time: on the night the clocks go back, two notifications an
+  hour apart read the same. A copy of `_list.html.twig` takes `date('Y-m-d H:i T')`.
+
 ## 0.9.0-alpha - 2026-12-29
 
 See [Upgrading from 0.8](doc/installation.md#upgrading-from-08).
